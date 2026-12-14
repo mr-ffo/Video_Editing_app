@@ -30,9 +30,10 @@ export async function middleware(request: NextRequest) {
 
   // 2. Read and verify session token using Edge-safe Web Crypto
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const secret =
+  const secret = (
     process.env.STUDIO_SESSION_SECRET ||
-    "syntax-ops-default-session-secret-salt-2026-production";
+    "syntax-ops-default-session-secret-salt-2026-production"
+  ).trim();
   const expectedEmail = (
     process.env.STUDIO_LOGIN_EMAIL || "mail-favour@gmail.com"
   )

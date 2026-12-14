@@ -91,10 +91,14 @@ export async function POST(request: Request) {
       user: { email: normalizedInputEmail },
     });
 
-    // 5. Set HttpOnly, secure, SameSite=lax session cookie
+    // 5. Set HttpOnly, SameSite=lax session cookie (Secure on HTTPS only so HTTP localhost/LAN works too)
+    const isHttps =
+      request.url.startsWith("https://") ||
+      request.headers.get("x-forwarded-proto") === "https";
+
     response.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isHttps,
       sameSite: "lax",
       path: "/",
       maxAge: SESSION_MAX_AGE_SECONDS,

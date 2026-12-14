@@ -1,10 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -29,7 +27,13 @@ export default function LoginPage() {
         body: JSON.stringify({ email: email.trim(), password }),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: { error?: string; success?: boolean } = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        data = { error: `Unexpected server response (${res.status}).` };
+      }
 
       if (!res.ok) {
         setError(data.error || "Invalid email or password.");
@@ -37,9 +41,8 @@ export default function LoginPage() {
         return;
       }
 
-      // Successful login -> Navigate to Studio Workspace
-      router.push("/");
-      router.refresh();
+      // Hard navigation ensures browser immediately sends the newly stored HttpOnly cookie
+      window.location.assign("/");
     } catch {
       setError("An unexpected network error occurred. Please try again.");
       setIsLoading(false);
