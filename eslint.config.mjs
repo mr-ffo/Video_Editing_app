@@ -6,6 +6,7 @@ export default [
     files: ["app/**/*.{ts,tsx}"],
     rules: {
       "@remotion/non-pure-animation": "off",
+      "@remotion/warn-native-media-tag": "off",
     },
   },
 ];

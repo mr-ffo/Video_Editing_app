@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { StudioConfig } from "./SidebarControls";
 import type { AspectRatio, SceneItem } from "../../src/types/scene";
+import type { AiEditPlan } from "../../src/types/aiEdit";
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -10,6 +11,7 @@ interface ExportModalProps {
   config: StudioConfig;
   scenes?: SceneItem[];
   aspectRatio?: AspectRatio;
+  aiEditPlan?: AiEditPlan | null;
 }
 
 type ExportState = "idle" | "uploading" | "rendering" | "completed" | "error";
@@ -24,23 +26,83 @@ async function parseSafeJson(res: Response): Promise<any> {
   }
 }
 
+async function uploadBlobToS3(mediaUrl: string, fallbackName: string): Promise<string> {
+  const isRasterDataUrl =
+    mediaUrl.startsWith("data:image/png") ||
+    mediaUrl.startsWith("data:image/jpeg") ||
+    mediaUrl.startsWith("data:image/jpg") ||
+    mediaUrl.startsWith("data:image/webp");
+
+  if (!mediaUrl.startsWith("blob:") && !isRasterDataUrl) return mediaUrl;
+
+  const blob = await fetch(mediaUrl).then((r) => r.blob());
+  const contentType = blob.type || "video/mp4";
+  const extFromType = contentType.split("/")[1]?.replace("quicktime", "mov") || "mp4";
+  const fileName = fallbackName.includes(".")
+    ? fallbackName
+    : `${fallbackName}.${extFromType}`;
+
+  const uploadRes = await fetch("/api/upload-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fileName, contentType }),
+  });
+
+  const uploadData = await parseSafeJson(uploadRes);
+  if (!uploadRes.ok) {
+    throw new Error(uploadData.error || "Failed to get S3 upload URL");
+  }
+
+  const s3UploadRes = await fetch(uploadData.uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": contentType },
+    body: blob,
+  });
+
+  if (!s3UploadRes.ok) {
+    throw new Error(`Failed to upload "${fileName}" to S3 storage`);
+  }
+
+  return uploadData.publicUrl as string;
+}
+
 export const ExportModal: React.FC<ExportModalProps> = ({
   isOpen,
   onClose,
   config,
   scenes = [],
   aspectRatio = "16:9",
+  aiEditPlan = null,
 }) => {
   const [state, setState] = useState<ExportState>("idle");
   const [statusMessage, setStatusMessage] = useState<string>("");
   const [progressPercent, setProgressPercent] = useState<number>(0);
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (!isOpen && pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    return () => {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   const startRender = async () => {
     try {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
+
       setState("uploading");
       setStatusMessage("Preparing video assets and render payload...");
       setProgressPercent(5);
@@ -48,42 +110,44 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
       let finalVideoUrl = config.videoUrl;
 
-      // If user selected a local blob file, upload to S3 first
+      // 1. Upload main local blob video if present
       if (config.videoUrl.startsWith("blob:")) {
-        setStatusMessage("Uploading local video to Amazon S3...");
-        setProgressPercent(15);
+        setStatusMessage("Uploading your video to Amazon S3...");
+        setProgressPercent(12);
+        finalVideoUrl = await uploadBlobToS3(
+          config.videoUrl,
+          config.videoFileName || `video-${Date.now()}.mp4`
+        );
+        setProgressPercent(22);
+      }
 
-        // Fetch the blob
-        const blob = await fetch(config.videoUrl).then((r) => r.blob());
-        const ext = config.videoFileName.split(".").pop() || "mp4";
-
-        // Request presigned S3 upload URL
-        const uploadRes = await fetch("/api/upload-url", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            fileName: config.videoFileName || `video-${Date.now()}.${ext}`,
-            contentType: blob.type || "video/mp4",
-          }),
-        });
-
-        const uploadData = await parseSafeJson(uploadRes);
-        if (!uploadRes.ok) {
-          throw new Error(uploadData.error || "Failed to get S3 upload URL");
+      // 1b. Upload any local blob or raster data image/video popups in AI edit plan
+      let resolvedAiPlan: AiEditPlan | null = aiEditPlan;
+      if (aiEditPlan) {
+        const uploadablePopups = aiEditPlan.mediaPopups.filter(
+          (p) =>
+            p.enabled !== false &&
+            (p.src.startsWith("blob:") ||
+              p.src.startsWith("data:image/png") ||
+              p.src.startsWith("data:image/jpeg") ||
+              p.src.startsWith("data:image/webp"))
+        );
+        if (uploadablePopups.length > 0) {
+          setStatusMessage(`Uploading ${uploadablePopups.length} pop-up media asset(s) to S3...`);
+          const uploadedMap = new Map<string, string>();
+          for (let i = 0; i < uploadablePopups.length; i++) {
+            const p = uploadablePopups[i];
+            const s3Url = await uploadBlobToS3(p.src, p.fileName || `popup-${i}`);
+            uploadedMap.set(p.id, s3Url);
+          }
+          resolvedAiPlan = {
+            ...aiEditPlan,
+            mediaPopups: aiEditPlan.mediaPopups.map((p) => ({
+              ...p,
+              src: uploadedMap.get(p.id) || p.src,
+            })),
+          };
         }
-
-        // Upload raw bytes directly to S3 (bypassing Vercel's 4.5MB limit)
-        const s3UploadRes = await fetch(uploadData.uploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": blob.type || "video/mp4" },
-          body: blob,
-        });
-
-        if (!s3UploadRes.ok) {
-          throw new Error("Failed to upload video to S3 storage");
-        }
-
-        finalVideoUrl = uploadData.publicUrl;
         setProgressPercent(30);
       }
 
@@ -92,11 +156,29 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       setStatusMessage("Dispatching render job to AWS Lambda cluster...");
       setProgressPercent(35);
 
-      const isDynamic = config.compositionId === "DynamicProject";
+      const isDynamic = !resolvedAiPlan && config.compositionId === "DynamicProject";
+      const targetCompositionId = resolvedAiPlan ? "VideoOverlay" : config.compositionId;
+      const targetDurationMinutes = resolvedAiPlan
+        ? Math.max(0.1, Number(((resolvedAiPlan.videoDurationSeconds || 60) / 60).toFixed(2)))
+        : config.durationMinutes;
+
       const inputProps = isDynamic
         ? {
             scenes,
             aspectRatio,
+          }
+        : resolvedAiPlan
+        ? {
+            durationMinutes: Math.min(5, Math.max(1, Math.round(targetDurationMinutes))),
+            videoSrc: finalVideoUrl,
+            customKeywordCues: resolvedAiPlan.keywordCues,
+            episodeTitle: resolvedAiPlan.episodeTitle,
+            speakerName: resolvedAiPlan.lowerThird.name,
+            speakerTitle: resolvedAiPlan.lowerThird.role,
+            playbackRate: resolvedAiPlan.playbackRate ?? config.playbackRate,
+            trimSilenceAndFillers: config.trimSilenceAndFillers,
+            aiEditPlan: resolvedAiPlan,
+            aspectRatio: resolvedAiPlan.aspectRatio,
           }
         : {
             durationMinutes: config.durationMinutes,
@@ -112,8 +194,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          compositionId: config.compositionId,
-          durationMinutes: config.durationMinutes,
+          compositionId: targetCompositionId,
+          durationMinutes: targetDurationMinutes,
           inputProps,
         }),
       });
@@ -128,7 +210,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
       // 3. Poll progress until complete (with transient error tolerance)
       let consecutiveErrors = 0;
-      const pollInterval = setInterval(async () => {
+      pollIntervalRef.current = setInterval(async () => {
         try {
           const progressRes = await fetch(
             `/api/progress?renderId=${encodeURIComponent(renderId)}&bucketName=${encodeURIComponent(bucketName)}`
@@ -138,7 +220,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           if (!progressRes.ok) {
             consecutiveErrors++;
             if (consecutiveErrors >= 5) {
-              clearInterval(pollInterval);
+              if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
               throw new Error(progressData.error || "Failed to poll render progress");
             }
             return; // Ignore transient poll error and retry next tick
@@ -147,7 +229,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           consecutiveErrors = 0; // Reset on successful poll
 
           if (progressData.fatalErrorEncountered) {
-            clearInterval(pollInterval);
+            if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
             const errorMsg = Array.isArray(progressData.errors)
               ? progressData.errors.join("; ")
               : (progressData.errors || "Render error on Lambda");
@@ -163,14 +245,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           }
 
           if (progressData.done) {
-            clearInterval(pollInterval);
+            if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
             setProgressPercent(100);
             setOutputUrl(progressData.outputFile);
             setState("completed");
-            setStatusMessage("Render complete! 1080p MP4 ready for download.");
+            setStatusMessage("Render complete! MP4 ready for download.");
           }
         } catch (pollErr: unknown) {
-          clearInterval(pollInterval);
+          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
           setState("error");
           setErrorMessage(pollErr instanceof Error ? pollErr.message : "Polling failed");
         }

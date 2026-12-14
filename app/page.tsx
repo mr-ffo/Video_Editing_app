@@ -14,6 +14,7 @@ import { LayerNavigator } from "./components/editor/LayerNavigator";
 import { TemplateNavigator } from "./components/editor/TemplateNavigator";
 import { SceneTimeline } from "./components/editor/SceneTimeline";
 import { SceneInspector } from "./components/inspectors/SceneInspector";
+import { SimpleStudioFlow } from "./components/SimpleStudioFlow";
 import {
   loadProjectsFromStorage,
   saveProjectsToStorage,
@@ -25,10 +26,19 @@ import {
 } from "../src/lib/projectStorage";
 import type { StudioProject } from "../src/types/project";
 import type { AspectRatio, SceneItem, SceneTransition } from "../src/types/scene";
+import type { AiEditPlan } from "../src/types/aiEdit";
 import { TEMPLATE_PROJECTS, type ProjectTemplate } from "../src/data/sceneTemplates";
 
 export default function StudioDashboard() {
   const router = useRouter();
+
+  // Top-level experience mode: "simple" (Guided AI Editor by default) vs "pro" (Full NLE)
+  const [studioMode, setStudioMode] = useState<"simple" | "pro">("simple");
+  const [aiExportData, setAiExportData] = useState<{
+    config: Partial<StudioConfig>;
+    aiEditPlan: AiEditPlan;
+    aspectRatio: AspectRatio;
+  } | null>(null);
 
   // Project Management State
   const [projects, setProjects] = useState<StudioProject[]>([]);
@@ -38,7 +48,7 @@ export default function StudioDashboard() {
   const [hasHydrated, setHasHydrated] = useState(false);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
 
-  // Editor View Mode
+  // Editor View Mode (Pro Studio)
   const [editorMode, setEditorMode] = useState<"scenes" | "overlays">("scenes");
 
   // Left Panel Sub-tab
@@ -335,9 +345,10 @@ export default function StudioDashboard() {
     setCurrentFrame(target);
   };
 
-  // Keyboard Navigation & Shortcuts
+  // Keyboard Navigation & Shortcuts (Pro Studio only)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (studioMode !== "pro") return;
       // Don't intercept if user is typing in form inputs
       const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select") {
@@ -529,28 +540,30 @@ export default function StudioDashboard() {
           </div>
         </div>
 
-        {/* Project Switcher Bar */}
-        <div className="hidden sm:flex items-center gap-2 rounded-2xl border border-slate-800/80 bg-slate-900/60 px-3 py-1.5">
-          <button
-            type="button"
-            onClick={() => setIsProjectManagerOpen(true)}
-            className="flex items-center gap-2 text-xs font-bold text-white hover:text-blue-400 transition-colors cursor-pointer"
-            title="Open project manager"
-          >
-            <span>📁</span>
-            <span className="max-w-[180px] truncate">{activeProject.name}</span>
-            <span className="text-[10px] text-slate-500">▼</span>
-          </button>
-          <span className="text-slate-700">|</span>
-          <button
-            type="button"
-            onClick={() => handleCreateProject()}
-            title="Create new project"
-            className="text-xs text-slate-400 hover:text-blue-400 transition-colors cursor-pointer"
-          >
-            + New
-          </button>
-        </div>
+        {/* Project Switcher Bar (Pro Studio only) */}
+        {studioMode === "pro" && (
+          <div className="hidden sm:flex items-center gap-2 rounded-2xl border border-slate-800/80 bg-slate-900/60 px-3 py-1.5">
+            <button
+              type="button"
+              onClick={() => setIsProjectManagerOpen(true)}
+              className="flex items-center gap-2 text-xs font-bold text-white hover:text-blue-400 transition-colors cursor-pointer"
+              title="Open project manager"
+            >
+              <span>📁</span>
+              <span className="max-w-[180px] truncate">{activeProject.name}</span>
+              <span className="text-[10px] text-slate-500">▼</span>
+            </button>
+            <span className="text-slate-700">|</span>
+            <button
+              type="button"
+              onClick={() => handleCreateProject()}
+              title="Create new project"
+              className="text-xs text-slate-400 hover:text-blue-400 transition-colors cursor-pointer"
+            >
+              + New
+            </button>
+          </div>
+        )}
 
         {/* Top actions */}
         <div className="flex items-center gap-2 sm:gap-3">
@@ -564,29 +577,49 @@ export default function StudioDashboard() {
 
           <button
             type="button"
-            onClick={() => setIsProjectManagerOpen(true)}
-            title="Manage saved projects"
+            onClick={() => setStudioMode(studioMode === "simple" ? "pro" : "simple")}
+            title={
+              studioMode === "simple"
+                ? "Switch to full manual Pro Studio"
+                : "Back to Simple AI Video Editor"
+            }
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/60 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition-all cursor-pointer"
           >
-            📁 Projects ({projects.length})
+            {studioMode === "simple" ? "🎛️ Pro Studio" : "✨ Guided AI Editor"}
           </button>
 
-          <button
-            type="button"
-            onClick={() => handleExportProject(activeProject)}
-            title="Export active project as JSON"
-            className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/60 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition-all cursor-pointer"
-          >
-            📤 Export JSON
-          </button>
+          {studioMode === "pro" && (
+            <>
+              <button
+                type="button"
+                onClick={() => setIsProjectManagerOpen(true)}
+                title="Manage saved projects"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/60 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition-all cursor-pointer"
+              >
+                📁 Projects ({projects.length})
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setIsExportOpen(true)}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-blue-600/30 hover:from-blue-500 hover:to-indigo-500 transition-all cursor-pointer"
-          >
-            🚀 Export on Lambda
-          </button>
+              <button
+                type="button"
+                onClick={() => handleExportProject(activeProject)}
+                title="Export active project as JSON"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/60 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition-all cursor-pointer"
+              >
+                📤 Export JSON
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAiExportData(null);
+                  setIsExportOpen(true);
+                }}
+                className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-blue-600/30 hover:from-blue-500 hover:to-indigo-500 transition-all cursor-pointer"
+              >
+                🚀 Export on Lambda
+              </button>
+            </>
+          )}
 
           <button
             type="button"
@@ -601,216 +634,228 @@ export default function StudioDashboard() {
 
       {/* Main Studio Workspace */}
       <main className="flex-1 flex flex-col gap-4 p-4 lg:p-6">
-        {/* Editor Toolbar (Aspect Ratio, Mode Switch, Undo/Redo, Canvas Toggles, Zoom) */}
-        <EditorToolbar
-          aspectRatio={currentAspectRatio}
-          onAspectRatioChange={handleAspectRatioChange}
-          canUndo={historyIndex > 0}
-          canRedo={historyIndex < history.length - 1}
-          onUndo={handleUndo}
-          onRedo={handleRedo}
-          editorMode={editorMode}
-          onEditorModeChange={setEditorMode}
-          zoomLevel={zoomLevel}
-          onZoomChange={setZoomLevel}
-          showGrid={showGrid}
-          onToggleGrid={() => setShowGrid(!showGrid)}
-          showSafeArea={showSafeArea}
-          onToggleSafeArea={() => setShowSafeArea(!showSafeArea)}
-          canvasEditMode={canvasEditMode}
-          onToggleCanvasEditMode={() => setCanvasEditMode(!canvasEditMode)}
-        />
+        {studioMode === "simple" ? (
+          <SimpleStudioFlow
+            onRequestExport={(data) => {
+              setAiExportData(data);
+              setIsExportOpen(true);
+            }}
+            onSwitchToPro={() => setStudioMode("pro")}
+          />
+        ) : (
+          <>
+            {/* Editor Toolbar (Aspect Ratio, Mode Switch, Undo/Redo, Canvas Toggles, Zoom) */}
+            <EditorToolbar
+              aspectRatio={currentAspectRatio}
+              onAspectRatioChange={handleAspectRatioChange}
+              canUndo={historyIndex > 0}
+              canRedo={historyIndex < history.length - 1}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              editorMode={editorMode}
+              onEditorModeChange={setEditorMode}
+              zoomLevel={zoomLevel}
+              onZoomChange={setZoomLevel}
+              showGrid={showGrid}
+              onToggleGrid={() => setShowGrid(!showGrid)}
+              showSafeArea={showSafeArea}
+              onToggleSafeArea={() => setShowSafeArea(!showSafeArea)}
+              canvasEditMode={canvasEditMode}
+              onToggleCanvasEditMode={() => setCanvasEditMode(!canvasEditMode)}
+            />
 
-        {editorMode === "scenes" ? (
-          /* PROFESSIONAL 4-PANEL SCENE EDITOR WORKSPACE */
-          <div className="flex flex-col gap-4 flex-1">
-            {/* Top Workspace Section: 3-Column Panels (Left Navigator, Center Preview, Right Inspector) */}
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 flex-1 min-h-[580px]">
-              {/* Left Panel: Tabbed Navigator (Scenes, Layers, Templates) - 3 Cols */}
-              <div className="xl:col-span-3 flex flex-col rounded-2xl border border-slate-800/80 bg-slate-900/50 backdrop-blur-xl p-4 shadow-2xl">
-                {/* Left Panel Tabs Header */}
-                <div className="flex items-center gap-1 border-b border-slate-800/80 pb-3 mb-3">
-                  <button
-                    type="button"
-                    onClick={() => setLeftPanelTab("scenes")}
-                    className={`flex-1 py-1 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      leftPanelTab === "scenes"
-                        ? "bg-blue-600 text-white shadow-sm"
-                        : "text-slate-400 hover:text-slate-200"
-                    }`}
-                  >
-                    Scenes ({currentScenes.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLeftPanelTab("layers")}
-                    className={`flex-1 py-1 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      leftPanelTab === "layers"
-                        ? "bg-blue-600 text-white shadow-sm"
-                        : "text-slate-400 hover:text-slate-200"
-                    }`}
-                  >
-                    Layers
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLeftPanelTab("templates")}
-                    className={`flex-1 py-1 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      leftPanelTab === "templates"
-                        ? "bg-blue-600 text-white shadow-sm"
-                        : "text-slate-400 hover:text-slate-200"
-                    }`}
-                  >
-                    Presets
-                  </button>
-                </div>
+            {editorMode === "scenes" ? (
+              /* PROFESSIONAL 4-PANEL SCENE EDITOR WORKSPACE */
+              <div className="flex flex-col gap-4 flex-1">
+                {/* Top Workspace Section: 3-Column Panels (Left Navigator, Center Preview, Right Inspector) */}
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 flex-1 min-h-[580px]">
+                  {/* Left Panel: Tabbed Navigator (Scenes, Layers, Templates) - 3 Cols */}
+                  <div className="xl:col-span-3 flex flex-col rounded-2xl border border-slate-800/80 bg-slate-900/50 backdrop-blur-xl p-4 shadow-2xl">
+                    {/* Left Panel Tabs Header */}
+                    <div className="flex items-center gap-1 border-b border-slate-800/80 pb-3 mb-3">
+                      <button
+                        type="button"
+                        onClick={() => setLeftPanelTab("scenes")}
+                        className={`flex-1 py-1 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          leftPanelTab === "scenes"
+                            ? "bg-blue-600 text-white shadow-sm"
+                            : "text-slate-400 hover:text-slate-200"
+                        }`}
+                      >
+                        Scenes ({currentScenes.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLeftPanelTab("layers")}
+                        className={`flex-1 py-1 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          leftPanelTab === "layers"
+                            ? "bg-blue-600 text-white shadow-sm"
+                            : "text-slate-400 hover:text-slate-200"
+                        }`}
+                      >
+                        Layers
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLeftPanelTab("templates")}
+                        className={`flex-1 py-1 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          leftPanelTab === "templates"
+                            ? "bg-blue-600 text-white shadow-sm"
+                            : "text-slate-400 hover:text-slate-200"
+                        }`}
+                      >
+                        Presets
+                      </button>
+                    </div>
 
-                {/* Left Panel Tab Content */}
-                <div className="flex-1 overflow-y-auto">
-                  {leftPanelTab === "scenes" && (
-                    <SceneNavigator
-                      scenes={currentScenes}
-                      selectedSceneId={selectedSceneId}
-                      onSelectScene={(id) => {
-                        setSelectedSceneId(id);
-                        setSelectedElementId(null);
-                      }}
-                      onAddScene={handleAddScene}
-                      onReorderScenes={handleUpdateScenes}
-                      onDuplicateScene={handleDuplicateScene}
-                      onDeleteScene={handleDeleteScene}
-                      onToggleVisibility={handleToggleVisibility}
-                      onApplyTemplate={handleApplyTemplate}
-                    />
-                  )}
+                    {/* Left Panel Tab Content */}
+                    <div className="flex-1 overflow-y-auto">
+                      {leftPanelTab === "scenes" && (
+                        <SceneNavigator
+                          scenes={currentScenes}
+                          selectedSceneId={selectedSceneId}
+                          onSelectScene={(id) => {
+                            setSelectedSceneId(id);
+                            setSelectedElementId(null);
+                          }}
+                          onAddScene={handleAddScene}
+                          onReorderScenes={handleUpdateScenes}
+                          onDuplicateScene={handleDuplicateScene}
+                          onDeleteScene={handleDeleteScene}
+                          onToggleVisibility={handleToggleVisibility}
+                          onApplyTemplate={handleApplyTemplate}
+                        />
+                      )}
 
-                  {leftPanelTab === "layers" && (
-                    selectedScene ? (
-                      <LayerNavigator
-                        scene={selectedScene}
-                        selectedElementId={selectedElementId}
-                        onSelectElement={setSelectedElementId}
-                        onUpdateScene={handleUpdateSelectedScene}
-                      />
-                    ) : (
-                      <div className="p-4 text-center text-xs text-slate-500">
-                        Select a scene to view its element layer hierarchy.
-                      </div>
-                    )
-                  )}
+                      {leftPanelTab === "layers" && (
+                        selectedScene ? (
+                          <LayerNavigator
+                            scene={selectedScene}
+                            selectedElementId={selectedElementId}
+                            onSelectElement={setSelectedElementId}
+                            onUpdateScene={handleUpdateSelectedScene}
+                          />
+                        ) : (
+                          <div className="p-4 text-center text-xs text-slate-500">
+                            Select a scene to view its element layer hierarchy.
+                          </div>
+                        )
+                      )}
 
-                  {leftPanelTab === "templates" && (
-                    <TemplateNavigator
-                      onInsertScene={handleInsertSceneFromTemplate}
-                      onApplyProjectTemplate={handleApplyProjectTemplate}
-                    />
-                  )}
-                </div>
-              </div>
-
-              {/* Center Panel: Remotion Viewport & Direct Manipulation Canvas - 6 Cols */}
-              <div className="xl:col-span-6 flex flex-col items-center justify-center rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 backdrop-blur-xl">
-                <PlayerPreview
-                  config={config}
-                  scenes={currentScenes}
-                  aspectRatio={currentAspectRatio}
-                  selectedScene={selectedScene}
-                  selectedElementId={selectedElementId}
-                  onSelectElement={setSelectedElementId}
-                  onUpdateScene={handleUpdateSelectedScene}
-                  onRecordHistory={() => pushHistory(currentScenes)}
-                  showGrid={showGrid}
-                  showSafeArea={showSafeArea}
-                  canvasEditMode={canvasEditMode}
-                  zoomLevel={zoomLevel}
-                  playerRef={playerRef}
-                  onFrameUpdate={setCurrentFrame}
-                  onPlayStateChange={setIsPlaying}
-                />
-              </div>
-
-              {/* Right Panel: Contextual Properties, Transform, Typography & Motion - 3 Cols */}
-              <div className="xl:col-span-3 flex flex-col rounded-2xl border border-slate-800/80 bg-slate-900/50 backdrop-blur-xl p-4 shadow-2xl">
-                <div className="border-b border-slate-800/80 pb-3 mb-3 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                      Inspector
-                    </h3>
-                    <p className="text-[10px] text-slate-400">Contextual properties & transform</p>
+                      {leftPanelTab === "templates" && (
+                        <TemplateNavigator
+                          onInsertScene={handleInsertSceneFromTemplate}
+                          onApplyProjectTemplate={handleApplyProjectTemplate}
+                        />
+                      )}
+                    </div>
                   </div>
-                  {selectedScene && (
-                    <span className="text-[10px] font-bold text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20 uppercase">
-                      {selectedScene.type}
-                    </span>
-                  )}
+
+                  {/* Center Panel: Remotion Viewport & Direct Manipulation Canvas - 6 Cols */}
+                  <div className="xl:col-span-6 flex flex-col items-center justify-center rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 backdrop-blur-xl">
+                    <PlayerPreview
+                      config={config}
+                      scenes={currentScenes}
+                      aspectRatio={currentAspectRatio}
+                      selectedScene={selectedScene}
+                      selectedElementId={selectedElementId}
+                      onSelectElement={setSelectedElementId}
+                      onUpdateScene={handleUpdateSelectedScene}
+                      onRecordHistory={() => pushHistory(currentScenes)}
+                      showGrid={showGrid}
+                      showSafeArea={showSafeArea}
+                      canvasEditMode={canvasEditMode}
+                      zoomLevel={zoomLevel}
+                      playerRef={playerRef}
+                      onFrameUpdate={setCurrentFrame}
+                      onPlayStateChange={setIsPlaying}
+                    />
+                  </div>
+
+                  {/* Right Panel: Contextual Properties, Transform, Typography & Motion - 3 Cols */}
+                  <div className="xl:col-span-3 flex flex-col rounded-2xl border border-slate-800/80 bg-slate-900/50 backdrop-blur-xl p-4 shadow-2xl">
+                    <div className="border-b border-slate-800/80 pb-3 mb-3 flex items-center justify-between">
+                      <div>
+                        <h3 className="text-xs font-bold text-white uppercase tracking-wider">
+                          Inspector
+                        </h3>
+                        <p className="text-[10px] text-slate-400">Contextual properties & transform</p>
+                      </div>
+                      {selectedScene && (
+                        <span className="text-[10px] font-bold text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20 uppercase">
+                          {selectedScene.type}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto">
+                      <SceneInspector
+                        scene={selectedScene}
+                        onUpdateScene={handleUpdateSelectedScene}
+                        onDeleteScene={() => selectedScene && handleDeleteScene(selectedScene.id)}
+                        onDuplicateScene={() => selectedScene && handleDuplicateScene(selectedScene.id)}
+                        aspectRatio={currentAspectRatio}
+                        selectedElementId={selectedElementId}
+                      />
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto">
-                  <SceneInspector
-                    scene={selectedScene}
-                    onUpdateScene={handleUpdateSelectedScene}
-                    onDeleteScene={() => selectedScene && handleDeleteScene(selectedScene.id)}
-                    onDuplicateScene={() => selectedScene && handleDuplicateScene(selectedScene.id)}
-                    aspectRatio={currentAspectRatio}
-                    selectedElementId={selectedElementId}
+                {/* Bottom Panel: Precision Scene Timeline spanning full width */}
+                <div className="w-full">
+                  <SceneTimeline
+                    scenes={currentScenes}
+                    currentFrame={currentFrame}
+                    isPlaying={isPlaying}
+                    selectedSceneId={selectedSceneId}
+                    onSelectScene={(id) => {
+                      setSelectedSceneId(id);
+                      setSelectedElementId(null);
+                    }}
+                    onSeek={handleSeek}
+                    onTogglePlay={handleTogglePlay}
+                    onStepFrames={handleStepFrames}
+                    onUpdateSceneDuration={handleUpdateSceneDuration}
+                    onUpdateSceneTransition={handleUpdateSceneTransition}
                   />
                 </div>
               </div>
-            </div>
+            ) : (
+              /* BROADCAST OVERLAYS WORKSPACE (Preserves legacy workflow) */
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+                <div className="lg:col-span-8 flex flex-col gap-5">
+                  {config.compositionId === "VideoOverlay" && (
+                    <Dropzone
+                      currentFileName={config.videoFileName}
+                      onVideoSelected={handleVideoSelected}
+                    />
+                  )}
 
-            {/* Bottom Panel: Precision Scene Timeline spanning full width */}
-            <div className="w-full">
-              <SceneTimeline
-                scenes={currentScenes}
-                currentFrame={currentFrame}
-                isPlaying={isPlaying}
-                selectedSceneId={selectedSceneId}
-                onSelectScene={(id) => {
-                  setSelectedSceneId(id);
-                  setSelectedElementId(null);
-                }}
-                onSeek={handleSeek}
-                onTogglePlay={handleTogglePlay}
-                onStepFrames={handleStepFrames}
-                onUpdateSceneDuration={handleUpdateSceneDuration}
-                onUpdateSceneTransition={handleUpdateSceneTransition}
-              />
-            </div>
-          </div>
-        ) : (
-          /* BROADCAST OVERLAYS WORKSPACE (Preserves legacy workflow) */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
-            <div className="lg:col-span-8 flex flex-col gap-5">
-              {config.compositionId === "VideoOverlay" && (
-                <Dropzone
-                  currentFileName={config.videoFileName}
-                  onVideoSelected={handleVideoSelected}
-                />
-              )}
-
-              <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 backdrop-blur-xl">
-                <PlayerPreview
-                  config={config}
-                  playerRef={playerRef}
-                  onFrameUpdate={setCurrentFrame}
-                  onPlayStateChange={setIsPlaying}
-                />
-              </div>
-            </div>
-
-            <div className="lg:col-span-4 rounded-2xl border border-slate-800/80 bg-slate-900/50 backdrop-blur-xl shadow-2xl">
-              <div className="border-b border-slate-800/80 px-6 py-4 flex items-center justify-between">
-                <div>
-                  <h2 className="text-sm font-bold text-white">Broadcast Parameters</h2>
-                  <p className="text-xs text-slate-400">Tune overlays, pacing, and keywords</p>
+                  <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 backdrop-blur-xl">
+                    <PlayerPreview
+                      config={config}
+                      playerRef={playerRef}
+                      onFrameUpdate={setCurrentFrame}
+                      onPlayStateChange={setIsPlaying}
+                    />
+                  </div>
                 </div>
-                <span className="text-[11px] font-semibold text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-md border border-blue-500/20 max-w-[120px] truncate">
-                  {activeProject.name}
-                </span>
+
+                <div className="lg:col-span-4 rounded-2xl border border-slate-800/80 bg-slate-900/50 backdrop-blur-xl shadow-2xl">
+                  <div className="border-b border-slate-800/80 px-6 py-4 flex items-center justify-between">
+                    <div>
+                      <h2 className="text-sm font-bold text-white">Broadcast Parameters</h2>
+                      <p className="text-xs text-slate-400">Tune overlays, pacing, and keywords</p>
+                    </div>
+                    <span className="text-[11px] font-semibold text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-md border border-blue-500/20 max-w-[120px] truncate">
+                      {activeProject.name}
+                    </span>
+                  </div>
+                  <SidebarControls config={config} onChange={handleUpdateConfig} />
+                </div>
               </div>
-              <SidebarControls config={config} onChange={handleUpdateConfig} />
-            </div>
-          </div>
+            )}
+          </>
         )}
       </main>
 
@@ -833,9 +878,18 @@ export default function StudioDashboard() {
       <ExportModal
         isOpen={isExportOpen}
         onClose={() => setIsExportOpen(false)}
-        config={config}
+        config={
+          studioMode === "simple" && aiExportData
+            ? { ...defaultInitialConfig, ...aiExportData.config }
+            : config
+        }
         scenes={currentScenes}
-        aspectRatio={currentAspectRatio}
+        aspectRatio={
+          studioMode === "simple" && aiExportData
+            ? aiExportData.aspectRatio
+            : currentAspectRatio
+        }
+        aiEditPlan={studioMode === "simple" ? aiExportData?.aiEditPlan || null : null}
       />
     </div>
   );

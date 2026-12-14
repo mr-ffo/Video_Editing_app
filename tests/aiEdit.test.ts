@@ -1,0 +1,273 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import React from "react";
+import path from "node:path";
+import { extractJsonObject, sanitizeAiEditPlan } from "../src/lib/geminiEditor";
+import { sanitizeSvgMarkup } from "../src/lib/geminiVisualGenerator";
+import { AdaptiveVideoOverlay } from "../src/compositions/AdaptiveVideoOverlay";
+import type { AiEditRequest } from "../src/types/aiEdit";
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const ReactDOMServer = require("react-dom/server");
+const remotionDir = path.join(process.cwd(), "node_modules/remotion/dist/cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { CanUseRemotionHooks } = require(path.join(remotionDir, "CanUseRemotionHooks.js"));
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { VideoContext } = require(path.join(remotionDir, "use-video.js"));
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { TimelineContext, PlaybackRateContext, SetTimelineContext } = require(path.join(remotionDir, "TimelineContext.js"));
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { SharedAudioContext, SharedAudioTagsContext } = require(path.join(remotionDir, "audio/shared-audio-tags.js"));
+
+const dummyAudioContext = {
+  audioContextPending: false,
+  sampleRate: 44100,
+  audioContext: null,
+  getAudioContextState: () => null,
+  gainNode: null,
+  audioSyncAnchor: { value: 0 },
+  audioSyncAnchorEmitter: { on: () => {}, off: () => {} },
+  scheduleAudioNode: () => ({}),
+  resume: async () => {},
+  resumeAsAutoPlay: async () => {},
+  suspend: async () => {},
+  getIsResumingAudioContext: () => null,
+  unscheduleAudioNode: () => false,
+  _experimentalKeepAudioContextAlive: false,
+};
+
+const dummyAudioTags = {
+  registerAudio: () => ({ audio: null, id: 0 }),
+  unregisterAudio: () => {},
+};
+
+const dummySetTimelineContext = {
+  seek: null,
+  setFrameWithoutSeek: () => {},
+  setPlaying: () => {},
+  setBuffering: () => {},
+  subscribePlaying: () => () => {},
+  subscribeBuffering: () => () => {},
+  isPlaying: () => false,
+  isBuffering: () => false,
+  frameRef: { current: {} },
+  audioAndVideoTags: { current: [] },
+};
+
+const renderRemotion = (
+  component: React.ReactElement,
+  compId: string,
+  frame: number,
+  durationInFrames: number
+): string => {
+  const tree = React.createElement(
+    CanUseRemotionHooks.Provider,
+    { value: true },
+    React.createElement(
+      SharedAudioContext.Provider,
+      { value: dummyAudioContext },
+      React.createElement(
+        SharedAudioTagsContext.Provider,
+        { value: dummyAudioTags },
+        React.createElement(
+          PlaybackRateContext.Provider,
+          { value: { playbackRate: 1, setPlaybackRate: () => {} } },
+          React.createElement(
+            SetTimelineContext.Provider,
+            { value: dummySetTimelineContext },
+            React.createElement(
+              VideoContext.Provider,
+              {
+                value: {
+                  id: compId,
+                  width: 1920,
+                  height: 1080,
+                  fps: 30,
+                  durationInFrames,
+                },
+              },
+              React.createElement(
+                TimelineContext.Provider,
+                {
+                  value: {
+                    frame: { [compId]: frame },
+                    isPlaying: () => false,
+                    isInsideFreeze: false,
+                  },
+                },
+                component
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+  return ReactDOMServer.renderToStaticMarkup(tree);
+};
+
+test("AI Edit: extractJsonObject parses plain and markdown-fenced JSON", () => {
+  const plain = extractJsonObject('{"episodeTitle":"Cloud 101"}');
+  assert.equal(plain.episodeTitle, "Cloud 101");
+
+  const fenced = extractJsonObject('```json\n{"episodeTitle":"Serverless Guide"}\n```');
+  assert.equal(fenced.episodeTitle, "Serverless Guide");
+});
+
+test("AI Edit: sanitizeAiEditPlan clamps timestamps and preserves all uploaded popup assets", () => {
+  const req: AiEditRequest = {
+    speakerName: "Favour",
+    speakerRole: "Cloud Architect",
+    videoTopic: "Saving money on S3 backups",
+    videoDurationSeconds: 45,
+    aspectRatio: "16:9",
+    mediaAssets: [
+      { id: "img-1", kind: "image", fileName: "pricing.png", userNote: "Show pricing" },
+      { id: "vid-2", kind: "video", fileName: "demo.mp4", userNote: "Terminal clip" },
+    ],
+  };
+
+  const rawFromGemini = {
+    summary: "Added intro, speaker badge, and two popups.",
+    episodeTitle: "Cut S3 Costs Fast",
+    intro: { enabled: true, title: "Cut S3 Costs Fast", atSeconds: -5, durationSeconds: 3 },
+    lowerThird: { enabled: true, name: "Favour", role: "Cloud Architect", atSeconds: 3, durationSeconds: 4 },
+    mediaPopups: [
+      {
+        assetId: "img-1",
+        caption: "S3 Glacier Pricing",
+        atSeconds: 999, // exceeds 45s -> should clamp!
+        durationSeconds: 10,
+        layout: "invalid-layout", // invalid -> should fallback!
+        animation: "pop",
+      },
+      // Note: vid-2 intentionally omitted to test automatic fallback scheduling!
+    ],
+    keywordCues: [
+      { keyword: "s3 glacier", atSeconds: 15, durationSeconds: 3 },
+    ],
+    diagram: { enabled: false },
+    metrics: { enabled: false },
+    outro: { enabled: true, title: "Thanks!", atSeconds: 42, durationSeconds: 3 },
+  };
+
+  const plan = sanitizeAiEditPlan(rawFromGemini, req, {
+    "img-1": "blob:http://localhost/img-1",
+    "vid-2": "blob:http://localhost/vid-2",
+  });
+
+  assert.equal(plan.episodeTitle, "Cut S3 Costs Fast");
+  assert.equal(plan.intro.atSeconds, 0);
+  assert.equal(plan.mediaPopups.length, 2);
+
+  const imgPopup = plan.mediaPopups.find((p) => p.assetId === "img-1");
+  const vidPopup = plan.mediaPopups.find((p) => p.assetId === "vid-2");
+  assert.ok(imgPopup);
+  assert.ok(vidPopup);
+  assert.equal(imgPopup.src, "blob:http://localhost/img-1");
+  assert.ok(imgPopup.atSeconds <= 43.5, "atSeconds should be clamped within video duration");
+  assert.equal(imgPopup.layout, "card-top-right", "Invalid layout falls back safely");
+  assert.equal(vidPopup.src, "blob:http://localhost/vid-2");
+  assert.equal(vidPopup.muted, true, "Video pop-up defaults to muted to protect speaker audio");
+  assert.equal(plan.splitScreenIntervals?.length, 0);
+});
+
+test("AI Edit: AdaptiveVideoOverlay renders AI plan popups and custom speaker details", () => {
+  const req: AiEditRequest = {
+    speakerName: "Ada Lovelace",
+    speakerRole: "Systems Engineer",
+    videoTopic: "Building clean APIs",
+    videoDurationSeconds: 30,
+    aspectRatio: "16:9",
+    mediaAssets: [
+      { id: "a1", kind: "image", fileName: "diagram.png", userNote: "API flow" },
+    ],
+  };
+
+  const plan = sanitizeAiEditPlan(
+    {
+      summary: "Edited your API tutorial.",
+      episodeTitle: "Clean API Design",
+      intro: { enabled: true, title: "Clean API Design", atSeconds: 0, durationSeconds: 3 },
+      lowerThird: { enabled: true, name: "Ada Lovelace", role: "Systems Engineer", atSeconds: 2, durationSeconds: 5 },
+      mediaPopups: [
+        {
+          assetId: "a1",
+          caption: "API Gateway Flow",
+          atSeconds: 10,
+          durationSeconds: 5,
+          layout: "center-spotlight",
+          animation: "zoom",
+        },
+      ],
+      keywordCues: [],
+      diagram: { enabled: false },
+    },
+    req,
+    { a1: "https://example.com/diagram.png" }
+  );
+
+  // At frame 330 (11 seconds): mediaPopup "a1" should be actively rendered
+  const htmlAt11s = renderRemotion(
+    React.createElement(AdaptiveVideoOverlay, {
+      videoSrc: "test-video.mp4",
+      aiEditPlan: plan,
+    }),
+    "AiOverlayTest",
+    330,
+    900
+  );
+
+  assert.ok(htmlAt11s.includes("<img"), "Remotion <Img> element must render at 11s");
+  assert.ok(htmlAt11s.includes("API Gateway Flow"), "Popup caption must render at 11s");
+
+  // At frame 30 (1 second): popup at 10s must NOT be active yet
+  const htmlAt1s = renderRemotion(
+    React.createElement(AdaptiveVideoOverlay, {
+      videoSrc: "test-video.mp4",
+      aiEditPlan: plan,
+    }),
+    "AiOverlayTestEarly",
+    30,
+    900
+  );
+  assert.ok(!htmlAt1s.includes("API Gateway Flow"), "Popup caption must not appear before its timestamp");
+});
+
+test("AI Edit: sanitizeSvgMarkup strips scripts/handlers and injects xmlns", () => {
+  const dirty = '```svg\n<svg viewBox="0 0 100 100" onclick="alert(1)"><script>bad()</script><rect width="100" height="100" /></svg>\n```';
+  const clean = sanitizeSvgMarkup(dirty);
+  assert.ok(clean.startsWith("<svg"), "Must extract root <svg> element");
+  assert.ok(clean.includes('xmlns="http://www.w3.org/2000/svg"'), "Must inject SVG xmlns");
+  assert.ok(!clean.includes("<script"), "Must strip <script> tags");
+  assert.ok(!clean.includes("onclick"), "Must strip inline event handlers");
+});
+
+test("AI Edit: sanitizeAiEditPlan preserves terminal commands and split-screen timing", () => {
+  const req: AiEditRequest = {
+    speakerName: "Favour",
+    speakerRole: "DevOps Engineer",
+    videoTopic: "Deploying CDK stack",
+    videoDurationSeconds: 40,
+    aspectRatio: "16:9",
+    mediaAssets: [],
+  };
+  const plan = sanitizeAiEditPlan(
+    {
+      summary: "Added terminal demo.",
+      episodeTitle: "CDK Deploy",
+      terminal: {
+        enabled: true,
+        title: "bash",
+        heading: "Deploying Stack",
+        atSeconds: 12,
+        durationSeconds: 6,
+        commands: [{ command: "cdk deploy", output: ["Stack deployed"] }],
+      },
+    },
+    req
+  );
+  assert.ok(plan.terminal?.enabled);
+  assert.equal(plan.terminal?.commands[0].command, "cdk deploy");
+  assert.equal(plan.splitScreenIntervals?.length, 1);
+});

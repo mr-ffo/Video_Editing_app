@@ -19,8 +19,17 @@ export async function POST(request: Request) {
       );
     }
 
-    const ALLOWED_CONTENT_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
-    const ALLOWED_EXTENSIONS = /\.(mp4|mov|webm)$/i;
+    const ALLOWED_CONTENT_TYPES = [
+      "video/mp4",
+      "video/quicktime",
+      "video/webm",
+      "image/png",
+      "image/jpeg",
+      "image/jpg",
+      "image/webp",
+      "image/gif",
+    ];
+    const ALLOWED_EXTENSIONS = /\.(mp4|mov|webm|png|jpe?g|webp|gif)$/i;
 
     let body: { fileName?: unknown; contentType?: unknown };
     try {
@@ -47,7 +56,10 @@ export async function POST(request: Request) {
 
     if (!ALLOWED_EXTENSIONS.test(fileName)) {
       return NextResponse.json(
-        { error: "Invalid file extension. Only .mp4, .mov, and .webm files are allowed." },
+        {
+          error:
+            "Invalid file extension. Allowed: .mp4, .mov, .webm, .png, .jpg, .jpeg, .webp, .gif.",
+        },
         { status: 400 }
       );
     }

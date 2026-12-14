@@ -49,6 +49,20 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="VideoOverlay"
         component={AdaptiveVideoOverlay}
+        calculateMetadata={({ props }) => {
+          const p = props as {
+            durationMinutes?: number;
+            aspectRatio?: string;
+            aiEditPlan?: { videoDurationSeconds?: number; aspectRatio?: string };
+          };
+          const ratio = p.aspectRatio || p.aiEditPlan?.aspectRatio || "16:9";
+          const width = ratio === "9:16" ? 1080 : ratio === "1:1" ? 1080 : 1920;
+          const height = ratio === "9:16" ? 1920 : 1080;
+          const durationInFrames = p.aiEditPlan?.videoDurationSeconds
+            ? Math.max(90, Math.round(p.aiEditPlan.videoDurationSeconds * 30))
+            : Math.max(90, Math.round((p.durationMinutes || 1) * 1800));
+          return { durationInFrames, width, height, fps: 30 };
+        }}
         durationInFrames={1800}
         fps={30}
         width={1920}

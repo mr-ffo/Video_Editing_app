@@ -2,6 +2,7 @@ import React from "react";
 import { AbsoluteFill, Sequence } from "remotion";
 import { KeywordOverlay } from "../components/callouts/KeywordOverlay";
 import { BackgroundVideo } from "../components/video/BackgroundVideo";
+import { MediaPopupOverlay } from "../components/video/MediaPopupOverlay";
 import { SmartVideo } from "../components/video/SmartVideo";
 import { SplitScreenContainer } from "../components/video/SplitScreenContainer";
 import { getTimelineForDuration, type VideoDurationMinutes } from "../data/timelinePresets";
@@ -10,7 +11,9 @@ import { MetricsScene } from "../scenes/MetricsScene";
 import { SpeakerScene } from "../scenes/SpeakerScene";
 import { TerminalScene } from "../scenes/TerminalScene";
 import { TitleScene } from "../scenes/TitleScene";
+import type { AiEditPlan } from "../types/aiEdit";
 import type { KeywordCue } from "../types/callout";
+import type { AspectRatio } from "../types/scene";
 
 export interface AdaptiveVideoOverlayProps {
   durationMinutes?: VideoDurationMinutes;
@@ -21,12 +24,16 @@ export interface AdaptiveVideoOverlayProps {
   speakerTitle?: string;
   playbackRate?: number;
   trimSilenceAndFillers?: boolean;
+  aiEditPlan?: AiEditPlan;
+  aspectRatio?: AspectRatio;
 }
 
+const secondsToFrames = (sec: number, fps: number = 30) =>
+  Math.max(0, Math.round(sec * fps));
+
 /**
- * AdaptiveVideoOverlay coordinates broadcast motion graphics across 1 to 5 minute videos.
- * Intelligently spaces out TitleCard, SpeakerLowerThird, KeywordCallouts, SplitScreen Diagrams,
- * Live Terminal Demos, Telemetry Metrics, and Outro cards according to total runtime.
+ * AdaptiveVideoOverlay coordinates broadcast motion graphics and AI-planned edits.
+ * Supports both legacy duration-preset timelines and dynamic Gemini AI edit plans.
  */
 export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
   durationMinutes = 1,
@@ -37,7 +44,198 @@ export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
   speakerTitle,
   playbackRate = 1.0,
   trimSilenceAndFillers = false,
+  aiEditPlan,
+  aspectRatio,
 }) => {
+  const fps = 30;
+
+  // AI-Guided Edit Plan Mode
+  if (aiEditPlan) {
+    const totalDurationFrames = Math.max(
+      90,
+      secondsToFrames(aiEditPlan.videoDurationSeconds || 30, fps)
+    );
+    const resolvedRatio = aspectRatio || aiEditPlan.aspectRatio || "16:9";
+    const resolvedPlaybackRate = aiEditPlan.playbackRate ?? playbackRate;
+
+    const introFrom = secondsToFrames(aiEditPlan.intro.atSeconds, fps);
+    const introDur = Math.min(
+      Math.max(30, secondsToFrames(aiEditPlan.intro.durationSeconds, fps)),
+      Math.max(30, totalDurationFrames - introFrom)
+    );
+
+    const lowerFrom = secondsToFrames(aiEditPlan.lowerThird.atSeconds, fps);
+    const lowerDur = Math.min(
+      Math.max(45, secondsToFrames(aiEditPlan.lowerThird.durationSeconds, fps)),
+      Math.max(30, totalDurationFrames - lowerFrom)
+    );
+
+    const diagram = aiEditPlan.diagram;
+    const diagramFrom = diagram ? secondsToFrames(diagram.atSeconds, fps) : 0;
+    const diagramDur = diagram
+      ? Math.min(
+          Math.max(45, secondsToFrames(diagram.durationSeconds, fps)),
+          Math.max(30, totalDurationFrames - diagramFrom)
+        )
+      : 0;
+
+    const metrics = aiEditPlan.metrics;
+    const metricsFrom = metrics ? secondsToFrames(metrics.atSeconds, fps) : 0;
+    const metricsDur = metrics
+      ? Math.min(
+          Math.max(45, secondsToFrames(metrics.durationSeconds, fps)),
+          Math.max(30, totalDurationFrames - metricsFrom)
+        )
+      : 0;
+
+    const terminal = aiEditPlan.terminal;
+    const terminalFrom = terminal ? secondsToFrames(terminal.atSeconds, fps) : 0;
+    const terminalDur = terminal
+      ? Math.min(
+          Math.max(45, secondsToFrames(terminal.durationSeconds, fps)),
+          Math.max(30, totalDurationFrames - terminalFrom)
+        )
+      : 0;
+
+    const outro = aiEditPlan.outro;
+    const outroFrom = outro
+      ? Math.min(
+          secondsToFrames(outro.atSeconds, fps),
+          Math.max(0, totalDurationFrames - 30)
+        )
+      : 0;
+    const outroDur = outro
+      ? Math.min(
+          Math.max(30, secondsToFrames(outro.durationSeconds, fps)),
+          Math.max(30, totalDurationFrames - outroFrom)
+        )
+      : 0;
+
+    const splitIntervals = aiEditPlan.splitScreenIntervals ?? [];
+
+    return (
+      <AbsoluteFill>
+        {/* Main User Video */}
+        {splitIntervals.length > 0 ? (
+          <SplitScreenContainer intervals={splitIntervals}>
+            {trimSilenceAndFillers ? (
+              <SmartVideo
+                src={videoSrc}
+                totalDurationInFrames={totalDurationFrames}
+                playbackRate={resolvedPlaybackRate}
+                punchInOnCuts={true}
+              />
+            ) : (
+              <BackgroundVideo
+                src={videoSrc}
+                durationInFrames={totalDurationFrames}
+                playbackRate={resolvedPlaybackRate}
+                objectFit="cover"
+              />
+            )}
+          </SplitScreenContainer>
+        ) : trimSilenceAndFillers ? (
+          <SmartVideo
+            src={videoSrc}
+            totalDurationInFrames={totalDurationFrames}
+            playbackRate={resolvedPlaybackRate}
+            punchInOnCuts={true}
+          />
+        ) : (
+          <BackgroundVideo
+            src={videoSrc}
+            durationInFrames={totalDurationFrames}
+            playbackRate={resolvedPlaybackRate}
+            objectFit="cover"
+          />
+        )}
+
+        {/* User Picture & Video Pop-Ups */}
+        <MediaPopupOverlay
+          popups={aiEditPlan.mediaPopups}
+          aspectRatio={resolvedRatio}
+        />
+
+        {/* AI Keyword Callouts */}
+        <KeywordOverlay cues={aiEditPlan.keywordCues || []} />
+
+        {/* Intro Title Card */}
+        {aiEditPlan.intro.enabled && introFrom < totalDurationFrames && (
+          <Sequence
+            from={introFrom}
+            durationInFrames={introDur}
+            name="AI-TitleCard"
+          >
+            <TitleScene title={episodeTitle || aiEditPlan.intro.title} />
+          </Sequence>
+        )}
+
+        {/* Speaker Lower Third */}
+        {aiEditPlan.lowerThird.enabled && lowerFrom < totalDurationFrames && (
+          <Sequence
+            from={lowerFrom}
+            durationInFrames={lowerDur}
+            name="AI-SpeakerLowerThird"
+          >
+            <SpeakerScene
+              name={speakerName || aiEditPlan.lowerThird.name}
+              title={speakerTitle || aiEditPlan.lowerThird.role}
+            />
+          </Sequence>
+        )}
+
+        {/* Optional Architecture Diagram */}
+        {diagram?.enabled && diagramFrom < totalDurationFrames && (
+          <Sequence
+            from={diagramFrom}
+            durationInFrames={diagramDur}
+            name="AI-ArchitectureDiagram"
+          >
+            <ArchitectureScene title={diagram.title} config={diagram.config} />
+          </Sequence>
+        )}
+
+        {/* Optional Metrics Card */}
+        {metrics?.enabled && metricsFrom < totalDurationFrames && (
+          <Sequence
+            from={metricsFrom}
+            durationInFrames={metricsDur}
+            name="AI-MetricsDashboard"
+          >
+            <MetricsScene title={metrics.title} subtitle={metrics.subtitle} />
+          </Sequence>
+        )}
+
+        {/* Optional Animated Terminal Demo */}
+        {terminal?.enabled && terminalFrom < totalDurationFrames && (
+          <Sequence
+            from={terminalFrom}
+            durationInFrames={terminalDur}
+            name="AI-TerminalDemo"
+          >
+            <TerminalScene
+              heading={terminal.heading}
+              title={terminal.title}
+              commands={terminal.commands}
+            />
+          </Sequence>
+        )}
+
+        {/* Optional Outro Card */}
+        {outro?.enabled && outroFrom < totalDurationFrames && (
+          <Sequence
+            from={outroFrom}
+            durationInFrames={outroDur}
+            name="AI-OutroCard"
+          >
+            <TitleScene title={outro.title} />
+          </Sequence>
+        )}
+      </AbsoluteFill>
+    );
+  }
+
+  // Legacy Preset Timeline Mode (preserves all baseline compositions & tests)
   const schedule = getTimelineForDuration(durationMinutes);
   const { scenes, splitScreenIntervals, keywordCues, totalDurationFrames } = schedule;
 

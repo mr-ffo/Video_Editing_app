@@ -67,9 +67,9 @@ export async function POST(request: Request) {
     }
 
     const parsedDuration = Number(durationMinutes);
-    if (!Number.isInteger(parsedDuration) || parsedDuration < 1 || parsedDuration > 5) {
+    if (!Number.isFinite(parsedDuration) || parsedDuration <= 0 || parsedDuration > 30) {
       return NextResponse.json(
-        { error: "durationMinutes must be an integer between 1 and 5" },
+        { error: "durationMinutes must be a positive number up to 30" },
         { status: 400 }
       );
     }
@@ -81,9 +81,15 @@ export async function POST(request: Request) {
       );
     }
 
-    // Select the composition matching the duration tier
+    const hasAiPlan = Boolean((inputProps as Record<string, unknown>).aiEditPlan);
+
+    // Select the composition matching the duration tier (or VideoOverlay for AI plans)
     const resolvedComposition =
-      compositionId === "VideoOverlay" && parsedDuration > 1
+      !hasAiPlan &&
+      compositionId === "VideoOverlay" &&
+      Number.isInteger(parsedDuration) &&
+      parsedDuration > 1 &&
+      parsedDuration <= 5
         ? `VideoOverlay-${parsedDuration}min`
         : compositionId;
 
