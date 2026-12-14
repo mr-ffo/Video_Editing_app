@@ -12,24 +12,28 @@ export interface AwsConfig {
  * Never called on the client side.
  */
 export const getAwsConfig = (): AwsConfig => {
+  const clean = (val?: string) => (val ? val.trim() : "");
+
   const accessKeyId =
-    process.env.REMOTION_AWS_ACCESS_KEY_ID ||
-    process.env.AWS_ACCESS_KEY_ID ||
-    "";
+    clean(process.env.REMOTION_AWS_ACCESS_KEY_ID) ||
+    clean(process.env.AWS_ACCESS_KEY_ID);
 
   const secretAccessKey =
-    process.env.REMOTION_AWS_SECRET_ACCESS_KEY ||
-    process.env.AWS_SECRET_ACCESS_KEY ||
-    "";
+    clean(process.env.REMOTION_AWS_SECRET_ACCESS_KEY) ||
+    clean(process.env.AWS_SECRET_ACCESS_KEY);
 
   const region =
-    process.env.REMOTION_AWS_REGION ||
-    process.env.AWS_REGION ||
+    clean(process.env.REMOTION_AWS_REGION) ||
+    clean(process.env.AWS_REGION) ||
     "us-east-1";
 
-  const bucketName = process.env.REMOTION_BUCKET_NAME;
-  const functionName = process.env.REMOTION_FUNCTION_NAME;
-  const serveUrl = process.env.REMOTION_SERVE_URL;
+  const bucketName = clean(process.env.REMOTION_BUCKET_NAME) || undefined;
+  const functionName = clean(process.env.REMOTION_FUNCTION_NAME) || undefined;
+  let serveUrl = clean(process.env.REMOTION_SERVE_URL) || undefined;
+
+  if (serveUrl && /^ttps?:\/\//i.test(serveUrl) && !/^https?:\/\//i.test(serveUrl)) {
+    serveUrl = `h${serveUrl}`;
+  }
 
   return {
     accessKeyId,
