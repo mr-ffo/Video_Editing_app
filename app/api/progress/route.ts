@@ -1,7 +1,24 @@
+import path from "node:path";
 import { NextResponse } from "next/server";
+import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getRenderProgress, type AwsRegion } from "@remotion/lambda/client";
 import { getAwsConfig, hasAwsCredentials } from "../../../src/lib/awsConfig";
 import { requireApiAuth } from "../../../src/lib/serverAuth";
+
+function extractS3KeyFromOutputUrl(outputUrl: string, bucketName: string): string | null {
+  try {
+    const parsed = new URL(outputUrl);
+    const cleanPath = decodeURIComponent(parsed.pathname).replace(/^\/+/, "");
+    if (!cleanPath) return null;
+    if (cleanPath.startsWith(`${bucketName}/`)) {
+      return cleanPath.slice(bucketName.length + 1);
+    }
+    return cleanPath;
+  } catch {
+    return null;
+  }
+}
 
 export async function GET(request: Request) {
   try {
@@ -71,10 +88,40 @@ export async function GET(request: Request) {
       typeof e === "string" ? e : (e as { message?: string })?.message || JSON.stringify(e)
     );
 
+    let downloadOutputUrl = progress.outputFile;
+    if (progress.done && progress.outputFile) {
+      const objectKey =
+        (typeof progress.outKey === "string" && progress.outKey.trim()
+          ? progress.outKey.trim()
+          : null) || extractS3KeyFromOutputUrl(progress.outputFile, resolvedBucket);
+
+      if (objectKey) {
+        try {
+          const s3 = new S3Client({
+            region: config.region,
+            credentials: {
+              accessKeyId: config.accessKeyId,
+              secretAccessKey: config.secretAccessKey,
+            },
+          });
+          const rawBaseName = path.posix.basename(objectKey) || `render-${renderId}.mp4`;
+          const safeFileName = rawBaseName.replace(/[^a-zA-Z0-9._-]/g, "_");
+          const getCmd = new GetObjectCommand({
+            Bucket: resolvedBucket,
+            Key: objectKey,
+            ResponseContentDisposition: `attachment; filename="${safeFileName}"`,
+          });
+          downloadOutputUrl = await getSignedUrl(s3, getCmd, { expiresIn: 3600 });
+        } catch {
+          // Fallback to raw outputFile if presigning fails
+        }
+      }
+    }
+
     return NextResponse.json({
       done: progress.done,
       overallProgress: progress.overallProgress,
-      outputFile: progress.outputFile,
+      outputFile: downloadOutputUrl,
       fatalErrorEncountered: progress.fatalErrorEncountered,
       errors: formattedErrors,
       chunks: progress.chunks,

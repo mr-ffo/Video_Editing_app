@@ -63,7 +63,7 @@ async function uploadBlobToS3(mediaUrl: string, fallbackName: string): Promise<s
     throw new Error(`Failed to upload "${fileName}" to S3 storage`);
   }
 
-  return uploadData.publicUrl as string;
+  return (uploadData.readUrl || uploadData.publicUrl) as string;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getAwsConfig, hasAwsCredentials } from "../../../src/lib/awsConfig";
 import { requireApiAuth } from "../../../src/lib/serverAuth";
@@ -91,17 +91,24 @@ export async function POST(request: Request) {
     const sanitizedName = fileName.replace(/[^a-zA-Z0-9.-]/g, "_");
     const fileKey = `uploads/${Date.now()}-${sanitizedName}`;
 
-    const command = new PutObjectCommand({
+    const putCommand = new PutObjectCommand({
       Bucket: bucketName,
       Key: fileKey,
       ContentType: contentType,
     });
 
-    const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 900 }); // 15 min validity
+    const getCommand = new GetObjectCommand({
+      Bucket: bucketName,
+      Key: fileKey,
+    });
+
+    const uploadUrl = await getSignedUrl(s3, putCommand, { expiresIn: 900 }); // 15 min upload validity
+    const readUrl = await getSignedUrl(s3, getCommand, { expiresIn: 7200 }); // 2h render/transcribe read validity
     const publicUrl = `https://${bucketName}.s3.${config.region}.amazonaws.com/${fileKey}`;
 
     return NextResponse.json({
       uploadUrl,
+      readUrl,
       fileKey,
       publicUrl,
       bucketName,

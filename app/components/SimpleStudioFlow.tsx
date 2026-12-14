@@ -291,7 +291,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                 }),
               });
               const urlData = await urlRes.json();
-              if (!urlRes.ok || !urlData.uploadUrl || !urlData.publicUrl) {
+              if (!urlRes.ok || !urlData.uploadUrl || (!urlData.readUrl && !urlData.publicUrl)) {
                 throw new Error(urlData.error || "Could not prepare audio upload.");
               }
 
@@ -307,7 +307,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               }
 
               transcribeBody = {
-                audioUrl: urlData.publicUrl,
+                audioUrl: urlData.readUrl || urlData.publicUrl,
                 mimeType: "audio/wav",
                 videoDurationSeconds,
                 videoTopic: videoTopic.trim(),
