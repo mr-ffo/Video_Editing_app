@@ -88,6 +88,13 @@ export interface AiOutroOverlay {
   durationSeconds: number;
 }
 
+export interface SubtitleSegment {
+  id: string;
+  startSeconds: number;
+  endSeconds: number;
+  text: string;
+}
+
 export interface AiEditPlan {
   summary: string;
   episodeTitle: string;
@@ -97,6 +104,8 @@ export interface AiEditPlan {
   lowerThird: AiSpeakerOverlay;
   mediaPopups: MediaPopupCue[];
   keywordCues: KeywordCue[];
+  subtitlesEnabled?: boolean;
+  subtitles?: SubtitleSegment[];
   diagram?: AiDiagramOverlay;
   metrics?: AiMetricsOverlay;
   terminal?: AiTerminalOverlay;
@@ -121,4 +130,5 @@ export interface AiEditRequest {
   additionalPopupNotes?: string;
   revisionInstruction?: string;
   previousPlan?: AiEditPlan;
+  transcript?: SubtitleSegment[];
 }

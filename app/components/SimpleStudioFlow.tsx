@@ -7,7 +7,12 @@ import type {
   AiEditPlan,
   MediaPopupAsset,
   MediaPopupKind,
+  SubtitleSegment,
 } from "../../src/types/aiEdit";
+import {
+  extractAudioWavForAi,
+  uint8ArrayToBase64,
+} from "../../src/lib/audioExtractor";
 import type { AspectRatio } from "../../src/types/scene";
 import { ASPECT_RATIOS } from "../../src/types/scene";
 import type { StudioConfig } from "./SidebarControls";
@@ -100,6 +105,10 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
   // AI Processing & Review State
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [processingPhase, setProcessingPhase] = useState<string | null>(null);
+  const [transcriptNotice, setTranscriptNotice] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<SubtitleSegment[]>([]);
+  const [transcriptVideoUrl, setTranscriptVideoUrl] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiPlan, setAiPlan] = useState<AiEditPlan | null>(null);
   const [modelUsed, setModelUsed] = useState<string>("");
@@ -139,6 +148,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       return;
     }
     setAiError(null);
+    setTranscriptNotice(null);
+    setTranscript([]);
+    setTranscriptVideoUrl(null);
     const url = URL.createObjectURL(file);
     setVideoUrl(url);
     setVideoFileName(file.name);
@@ -151,6 +163,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
   const handleUseSampleVideo = () => {
     setAiError(null);
+    setTranscriptNotice(null);
+    setTranscript([]);
+    setTranscriptVideoUrl(null);
     setVideoUrl("test-video.mp4");
     setVideoFileName("test-video.mp4");
     setHasCustomVideo(true);
@@ -242,6 +257,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
     saveCreatorProfile(speakerName, speakerRole);
     setAiError(null);
+    if (!revision) {
+      setTranscriptNotice(null);
+    }
     if (revision) {
       setIsRevising(true);
     } else {
@@ -249,6 +267,100 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     }
 
     try {
+      let activeTranscript: SubtitleSegment[] =
+        revision && aiPlan?.subtitles && aiPlan.subtitles.length > 0
+          ? aiPlan.subtitles
+          : transcriptVideoUrl === videoUrl
+            ? transcript
+            : [];
+
+      if (!revision && transcriptVideoUrl !== videoUrl) {
+        setProcessingPhase("1/2 Listening & transcribing speech into subtitles...");
+        try {
+          const extracted = await extractAudioWavForAi(videoUrl);
+          if (extracted && extracted.wavBytes.byteLength > 0) {
+            let transcribeBody: Record<string, unknown>;
+
+            if (extracted.wavBytes.byteLength > 2_500_000) {
+              const urlRes = await fetch("/api/upload-url", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  fileName: "audio-track.wav",
+                  contentType: "audio/wav",
+                }),
+              });
+              const urlData = await urlRes.json();
+              if (!urlRes.ok || !urlData.uploadUrl || !urlData.publicUrl) {
+                throw new Error(urlData.error || "Could not prepare audio upload.");
+              }
+
+              const putRes = await fetch(urlData.uploadUrl, {
+                method: "PUT",
+                headers: { "Content-Type": "audio/wav" },
+                body: new Blob([extracted.wavBytes.slice().buffer], {
+                  type: "audio/wav",
+                }),
+              });
+              if (!putRes.ok) {
+                throw new Error(`Audio upload returned ${putRes.status}`);
+              }
+
+              transcribeBody = {
+                audioUrl: urlData.publicUrl,
+                mimeType: "audio/wav",
+                videoDurationSeconds,
+                videoTopic: videoTopic.trim(),
+              };
+            } else {
+              transcribeBody = {
+                audioBase64: uint8ArrayToBase64(extracted.wavBytes),
+                mimeType: "audio/wav",
+                videoDurationSeconds,
+                videoTopic: videoTopic.trim(),
+              };
+            }
+
+            const transRes = await fetch("/api/ai-transcribe", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(transcribeBody),
+            });
+            const transData = await transRes.json();
+            if (transRes.ok && Array.isArray(transData.segments)) {
+              activeTranscript = transData.segments;
+              setTranscript(activeTranscript);
+              setTranscriptVideoUrl(videoUrl);
+              if (activeTranscript.length === 0) {
+                setTranscriptNotice(
+                  "No clear speech detected — AI planned edits from your topic notes."
+                );
+              }
+            } else {
+              setTranscriptNotice(
+                `Speech transcription skipped (${transData.error || "unavailable"}) — AI planned edits from your topic notes.`
+              );
+            }
+          } else {
+            setTranscriptNotice(
+              "Silent or unsupported audio track — AI planned edits from your topic notes."
+            );
+          }
+        } catch (transErr: unknown) {
+          const msg =
+            transErr instanceof Error ? transErr.message : "transcription error";
+          setTranscriptNotice(
+            `Speech transcription skipped (${msg}) — AI planned edits from your topic notes.`
+          );
+        }
+      }
+
+      setProcessingPhase(
+        revision
+          ? "Updating edits with Gemini AI..."
+          : "2/2 AI editing pop-ups & diagrams from subtitles..."
+      );
+
       const res = await fetch("/api/ai-edit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -269,6 +381,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
           assetSrcMap: buildAssetSrcMap(),
           revisionInstruction: revision,
           previousPlan: revision ? aiPlan : undefined,
+          transcript: activeTranscript.length > 0 ? activeTranscript : undefined,
         }),
       });
 
@@ -286,6 +399,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     } finally {
       setIsGenerating(false);
       setIsRevising(false);
+      setProcessingPhase(null);
     }
   };
 
@@ -403,6 +517,12 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         {aiError && (
           <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
             {aiError}
+          </div>
+        )}
+
+        {transcriptNotice && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+            ℹ️ {transcriptNotice}
           </div>
         )}
 
@@ -692,8 +812,80 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                     </div>
                   </div>
                 )}
+
+                {/* Burned-In Subtitles (CC) Toggle */}
+                {(aiPlan.subtitles?.length || 0) > 0 && (
+                  <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs">
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={aiPlan.subtitlesEnabled !== false}
+                        onChange={() =>
+                          setAiPlan({
+                            ...aiPlan,
+                            subtitlesEnabled: aiPlan.subtitlesEnabled === false,
+                          })
+                        }
+                        className="accent-blue-500"
+                      />
+                      <div>
+                        <p className="font-semibold text-white">
+                          💬 Burned-In Subtitles ({aiPlan.subtitles?.length || 0} lines)
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          Synced to spoken speech
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
+
+            {/* Spoken Subtitles (Seek & Inline Edit) */}
+            {aiPlan.subtitles && aiPlan.subtitles.length > 0 && (
+              <div className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    💬 Spoken Subtitles
+                  </h3>
+                  <span className="text-[10px] text-slate-500">
+                    Click time to seek • Edit text inline
+                  </span>
+                </div>
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                  {aiPlan.subtitles.map((seg) => (
+                    <div
+                      key={seg.id}
+                      className="flex items-center gap-2 rounded-lg border border-slate-800/80 bg-slate-950/70 px-2.5 py-1.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSeekSeconds(seg.startSeconds)}
+                        className="shrink-0 rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-blue-300 hover:bg-blue-500/30 cursor-pointer"
+                        title={`Seek to ${formatClock(seg.startSeconds)}`}
+                      >
+                        {formatClock(seg.startSeconds)}
+                      </button>
+                      <input
+                        type="text"
+                        value={seg.text}
+                        onChange={(e) => {
+                          const nextText = e.target.value;
+                          setAiPlan({
+                            ...aiPlan,
+                            subtitles: (aiPlan.subtitles || []).map((s) =>
+                              s.id === seg.id ? { ...s, text: nextText } : s
+                            ),
+                          });
+                        }}
+                        className="w-full bg-transparent text-xs text-slate-100 focus:outline-none focus:text-white"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Ask AI for Revision */}
             <form
@@ -1149,7 +1341,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                 {isGenerating ? (
                   <>
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                    <span>Gemini AI is editing your video...</span>
+                    <span>{processingPhase || "Gemini AI is editing your video..."}</span>
                   </>
                 ) : (
                   <>

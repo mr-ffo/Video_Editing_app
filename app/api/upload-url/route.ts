@@ -28,8 +28,11 @@ export async function POST(request: Request) {
       "image/jpg",
       "image/webp",
       "image/gif",
+      "audio/wav",
+      "audio/mpeg",
+      "audio/webm",
     ];
-    const ALLOWED_EXTENSIONS = /\.(mp4|mov|webm|png|jpe?g|webp|gif)$/i;
+    const ALLOWED_EXTENSIONS = /\.(mp4|mov|webm|png|jpe?g|webp|gif|wav|mp3)$/i;
 
     let body: { fileName?: unknown; contentType?: unknown };
     try {
@@ -58,7 +61,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Invalid file extension. Allowed: .mp4, .mov, .webm, .png, .jpg, .jpeg, .webp, .gif.",
+            "Invalid file extension. Allowed: .mp4, .mov, .webm, .png, .jpg, .jpeg, .webp, .gif, .wav, .mp3.",
         },
         { status: 400 }
       );

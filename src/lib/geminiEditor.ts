@@ -1,4 +1,3 @@
-import https from "node:https";
 import type {
   AiEditPlan,
   AiEditRequest,
@@ -9,6 +8,13 @@ import type {
 import type { KeywordCue } from "../types/callout";
 import type { DiagramConfig } from "../types/diagram";
 import { resolveKeyword } from "../components/callouts/keywordDictionary";
+import { extractJsonObject, postJsonIPv4 } from "./geminiHttp";
+import {
+  formatTranscriptForPrompt,
+  sanitizeSubtitles,
+} from "./geminiTranscriber";
+
+export { extractJsonObject };
 
 const GEMINI_MODELS = [
   "gemini-3-flash-preview",
@@ -16,48 +22,6 @@ const GEMINI_MODELS = [
   "gemini-flash-latest",
   "gemini-3.1-pro-preview",
 ];
-
-function postJsonIPv4(
-  urlStr: string,
-  headers: Record<string, string>,
-  payload: unknown,
-  timeoutMs: number = 25000
-): Promise<{ status: number; bodyText: string }> {
-  return new Promise((resolve, reject) => {
-    const body = JSON.stringify(payload);
-    const req = https.request(
-      urlStr,
-      {
-        method: "POST",
-        family: 4,
-        timeout: timeoutMs,
-        headers: {
-          "Content-Type": "application/json",
-          "Content-Length": String(Buffer.byteLength(body)),
-          ...headers,
-        },
-      },
-      (res) => {
-        let data = "";
-        res.on("data", (chunk) => {
-          data += chunk;
-        });
-        res.on("end", () => {
-          resolve({ status: res.statusCode || 500, bodyText: data });
-        });
-      }
-    );
-
-    req.on("timeout", () => {
-      req.destroy(new Error(`Gemini request timed out after ${timeoutMs}ms`));
-    });
-    req.on("error", (err) => {
-      reject(err);
-    });
-    req.write(body);
-    req.end();
-  });
-}
 
 const VALID_LAYOUTS: MediaPopupLayout[] = [
   "card-top-right",
@@ -76,20 +40,6 @@ const VALID_ANIMATIONS: MediaPopupAnimation[] = [
 
 const clamp = (val: number, min: number, max: number) =>
   Math.min(max, Math.max(min, val));
-
-/**
- * Extracts raw JSON from Gemini response text (handles optional markdown fences).
- */
-export function extractJsonObject(text: string): Record<string, unknown> {
-  const trimmed = text.trim();
-  const fencedMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const jsonText = fencedMatch ? fencedMatch[1].trim() : trimmed;
-  const parsed = JSON.parse(jsonText);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("Gemini output was not a JSON object.");
-  }
-  return parsed as Record<string, unknown>;
-}
 
 /**
  * Validates and normalizes Gemini's raw JSON plan against the actual uploaded media assets
@@ -461,6 +411,17 @@ export function sanitizeAiEditPlan(
   const rawRate = Number(raw.playbackRate ?? 1.0);
   const playbackRate = clamp(Number.isFinite(rawRate) ? rawRate : 1.0, 0.9, 1.3);
 
+  const rawTranscriptSource =
+    Array.isArray(request.transcript) && request.transcript.length > 0
+      ? request.transcript
+      : Array.isArray(request.previousPlan?.subtitles) &&
+          request.previousPlan.subtitles.length > 0
+        ? request.previousPlan.subtitles
+        : raw.subtitles;
+  const subtitles = sanitizeSubtitles(rawTranscriptSource, totalSec);
+  const subtitlesEnabled =
+    subtitles.length > 0 ? raw.subtitlesEnabled !== false : false;
+
   return {
     summary,
     episodeTitle,
@@ -492,6 +453,8 @@ export function sanitizeAiEditPlan(
     },
     mediaPopups,
     keywordCues,
+    subtitlesEnabled,
+    subtitles,
     diagram,
     metrics,
     terminal,
@@ -512,6 +475,9 @@ function buildGeminiPrompt(req: AiEditRequest): string {
           .join("\n")
       : "  (none uploaded)";
 
+  const transcriptBlock = formatTranscriptForPrompt(req.transcript);
+  const hasTranscript = Array.isArray(req.transcript) && req.transcript.length > 0;
+
   const revisionSection =
     req.revisionInstruction && req.previousPlan
       ? `
@@ -520,7 +486,7 @@ The creator reviewed your previous edit plan and requested this change:
 "${req.revisionInstruction}"
 
 Previous JSON plan:
-${JSON.stringify(req.previousPlan, null, 2)}
+${JSON.stringify({ ...req.previousPlan, subtitles: undefined }, null, 2)}
 
 Apply the user's requested adjustment while preserving any uploaded mediaAssets and staying inside 0..${req.videoDurationSeconds} seconds.`
       : "";
@@ -535,6 +501,9 @@ CREATOR DETAILS:
 - What the video is about:
 "${req.videoTopic}"
 
+SPOKEN VIDEO TRANSCRIPT (with timestamps — use this as ground truth for WHAT is actually said and WHEN):
+${transcriptBlock}
+
 UPLOADED PICTURES / VIDEO POP-UPS TO INCLUDE:
 ${assetsDescription}
 
@@ -544,20 +513,22 @@ ${revisionSection}
 
 RULES:
 1. All timestamps ("atSeconds") + "durationSeconds" MUST fit strictly between 0 and ${req.videoDurationSeconds} seconds.
-2. Place the intro title at 0s (duration ~3-3.5s) and the speaker lower-third right after (~3s, duration ~4.5-5s) featuring the creator's exact name and role.
-3. MUST place EVERY uploaded asset from UPLOADED PICTURES / VIDEO POP-UPS above into "mediaPopups" using its EXACT "assetId". Write a clear, concise "caption" for each popup based on the video topic and its userNote. Avoid overlapping two mediaPopups at the exact same time unless necessary.
+2. Place the intro title at 0s (duration ~3-3.5s) and the speaker lower-third right when they introduce themselves or right after the intro (~3s, duration ~4.5-5s) featuring the creator's exact name and role.
+3. MUST place EVERY uploaded asset from UPLOADED PICTURES / VIDEO POP-UPS above into "mediaPopups" using its EXACT "assetId".${hasTranscript ? " Look at the SPOKEN VIDEO TRANSCRIPT above and place each popup at the EXACT \"atSeconds\" timestamp where the speaker discusses its matching subject or note." : ""} Write a clear, concise "caption" for each popup. Avoid overlapping two mediaPopups at the exact same time unless necessary.
    - Allowed "layout": "card-top-right", "card-bottom-right", "card-left", "center-spotlight", "fullscreen-broll"
    - Allowed "animation": "pop", "slide-left", "slide-up", "zoom"
-4. Add 2 to 5 relevant "keywordCues" (short 1-4 word text pop-up callouts highlighting key phrases from the topic) spaced nicely when no fullscreen popup is covering the screen.
-5. Set "diagram.enabled" to true ONLY if the video explains a technical architecture, workflow, or pipeline (or if the user asked for a diagram), and build 2-4 nodes matching their actual topic (NOT generic defaults). Otherwise set "diagram": { "enabled": false, "title": "", "atSeconds": 0, "durationSeconds": 4 }.
-6. Set "metrics.enabled" to true ONLY if the video discusses numbers, savings, performance benchmarks, or metrics. Otherwise set "metrics": { "enabled": false, "title": "", "atSeconds": 0, "durationSeconds": 4 }.
-7. Set "terminal.enabled" to true ONLY if the video discusses CLI commands, deployments, or code terminal steps (or the user asked for a terminal clip). Otherwise set "terminal": { "enabled": false, "title": "", "commands": [], "atSeconds": 0, "durationSeconds": 4 }.
+4. Add 2 to 5 relevant "keywordCues" (short 1-4 word text pop-up callouts highlighting key technical terms or concepts ACTUALLY SPOKEN in the transcript, triggered at the exact "atSeconds" when the speaker says them). Never invent unrelated keywords that aren't spoken or requested.
+5. Set "diagram.enabled" to true ONLY if the spoken transcript or creator prompt actually explains a technical architecture, multi-step workflow, or pipeline (or if explicitly requested), and place "atSeconds" right when they explain it using ONLY the exact services/concepts mentioned (NOT generic unrelated services). Otherwise set "diagram": { "enabled": false, "title": "", "atSeconds": 0, "durationSeconds": 4 }.
+6. Set "metrics.enabled" to true ONLY if the spoken transcript or creator prompt discusses numbers, savings, percentages, or benchmarks, timed right when mentioned. Otherwise set "metrics": { "enabled": false, "title": "", "atSeconds": 0, "durationSeconds": 4 }.
+7. Set "terminal.enabled" to true ONLY if the spoken transcript or creator prompt discusses CLI commands, deployments, or code steps (or explicitly requested), timed right when mentioned. Otherwise set "terminal": { "enabled": false, "title": "", "commands": [], "atSeconds": 0, "durationSeconds": 4 }.
 8. Include an "outro" in the final 3 seconds unless videoDurationSeconds < 12.
+9. Set "subtitlesEnabled": ${hasTranscript ? "true" : "false"}.
 
 Return STRICT JSON matching this schema (no markdown commentary):
 {
   "summary": "1-2 friendly sentences summarizing the edits made",
   "episodeTitle": "Short punchy title",
+  "subtitlesEnabled": ${hasTranscript ? "true" : "false"},
   "intro": { "enabled": true, "title": "...", "subtitle": "...", "atSeconds": 0, "durationSeconds": 3.5 },
   "lowerThird": { "enabled": true, "name": "${req.speakerName}", "role": "${req.speakerRole}", "atSeconds": 3.2, "durationSeconds": 5 },
   "mediaPopups": [

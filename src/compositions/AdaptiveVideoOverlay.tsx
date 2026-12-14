@@ -5,6 +5,7 @@ import { BackgroundVideo } from "../components/video/BackgroundVideo";
 import { MediaPopupOverlay } from "../components/video/MediaPopupOverlay";
 import { SmartVideo } from "../components/video/SmartVideo";
 import { SplitScreenContainer } from "../components/video/SplitScreenContainer";
+import { SubtitleOverlay } from "../components/video/SubtitleOverlay";
 import { getTimelineForDuration, type VideoDurationMinutes } from "../data/timelinePresets";
 import { ArchitectureScene } from "../scenes/ArchitectureScene";
 import { MetricsScene } from "../scenes/MetricsScene";
@@ -158,6 +159,13 @@ export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
 
         {/* AI Keyword Callouts */}
         <KeywordOverlay cues={aiEditPlan.keywordCues || []} />
+
+        {/* Burned-In Subtitles */}
+        <SubtitleOverlay
+          subtitles={aiEditPlan.subtitles}
+          enabled={aiEditPlan.subtitlesEnabled !== false}
+          aspectRatio={resolvedRatio}
+        />
 
         {/* Intro Title Card */}
         {aiEditPlan.intro.enabled && introFrom < totalDurationFrames && (

@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 import React from "react";
 import path from "node:path";
 import { extractJsonObject, sanitizeAiEditPlan } from "../src/lib/geminiEditor";
+import { encodeMonoWav } from "../src/lib/audioExtractor";
+import {
+  formatTranscriptForPrompt,
+  sanitizeSubtitles,
+} from "../src/lib/geminiTranscriber";
 import { sanitizeSvgMarkup } from "../src/lib/geminiVisualGenerator";
 import { AdaptiveVideoOverlay } from "../src/compositions/AdaptiveVideoOverlay";
 import type { AiEditRequest } from "../src/types/aiEdit";
@@ -271,3 +276,114 @@ test("AI Edit: sanitizeAiEditPlan preserves terminal commands and split-screen t
   assert.equal(plan.terminal?.commands[0].command, "cdk deploy");
   assert.equal(plan.splitScreenIntervals?.length, 1);
 });
+
+test("Subtitles: encodeMonoWav produces valid 8 kHz 16-bit PCM RIFF header", () => {
+  const samples = new Float32Array([0, 0.5, -0.5, 1.0, -1.0]);
+  const wav = encodeMonoWav(samples, 8000);
+  assert.equal(wav.byteLength, 44 + samples.length * 2);
+
+  const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  const riff = String.fromCharCode(wav[0], wav[1], wav[2], wav[3]);
+  const wave = String.fromCharCode(wav[8], wav[9], wav[10], wav[11]);
+  assert.equal(riff, "RIFF");
+  assert.equal(wave, "WAVE");
+  assert.equal(view.getUint16(22, true), 1); // mono
+  assert.equal(view.getUint32(24, true), 8000); // sampleRate
+  assert.equal(view.getUint16(34, true), 16); // bitsPerSample
+});
+
+test("Subtitles: sanitizeSubtitles clamps, sorts, de-overlaps, and drops empty lines", () => {
+  const sanitized = sanitizeSubtitles(
+    {
+      segments: [
+        { startSeconds: 12, endSeconds: 20, text: "Second spoken sentence   here" },
+        { startSeconds: -2, endSeconds: 15, text: "First spoken line" },
+        { startSeconds: 3, endSeconds: 5, text: "   " },
+        { startSeconds: 55, endSeconds: 99, text: "Final segment clamped" },
+      ],
+    },
+    60
+  );
+
+  assert.equal(sanitized.length, 3);
+  assert.equal(sanitized[0].id, "sub-1");
+  assert.equal(sanitized[0].startSeconds, 0);
+  assert.equal(sanitized[0].endSeconds, 12); // trimmed cleanly so it doesn't overlap sub-2
+  assert.equal(sanitized[1].text, "Second spoken sentence here");
+  assert.equal(sanitized[2].endSeconds, 60);
+});
+
+test("Subtitles: formatTranscriptForPrompt formats timestamped transcript lines", () => {
+  const formatted = formatTranscriptForPrompt([
+    { id: "sub-1", startSeconds: 1.5, endSeconds: 4.0, text: "Today we cover IAM" },
+    { id: "sub-2", startSeconds: 10.0, endSeconds: 14.5, text: "And Amazon S3 buckets" },
+  ]);
+  assert.ok(formatted.includes("[1.5s - 4.0s] Today we cover IAM"));
+  assert.ok(formatted.includes("[10.0s - 14.5s] And Amazon S3 buckets"));
+  assert.ok(formatTranscriptForPrompt([]).includes("No speech transcript"));
+});
+
+test("Subtitles: sanitizeAiEditPlan propagates transcript and renders SubtitleOverlay deterministically", () => {
+  const req: AiEditRequest = {
+    speakerName: "Frank Balogun",
+    speakerRole: "Cloud Engineer",
+    videoTopic: "AWS IAM and S3 Glacier",
+    videoDurationSeconds: 60,
+    aspectRatio: "16:9",
+    mediaAssets: [],
+    transcript: [
+      { id: "sub-1", startSeconds: 2, endSeconds: 5, text: "Hi, I am Frank Balogun" },
+      { id: "sub-2", startSeconds: 18, endSeconds: 23, text: "We use S3 Glacier to cut storage cost" },
+    ],
+  };
+
+  const plan = sanitizeAiEditPlan(
+    {
+      summary: "Planned edits from spoken transcript.",
+      episodeTitle: "AWS Storage Guide",
+      subtitlesEnabled: true,
+    },
+    req
+  );
+
+  assert.equal(plan.subtitlesEnabled, true);
+  assert.equal(plan.subtitles?.length, 2);
+
+  // Frame 90 = 3.0s -> first subtitle active
+  const htmlAt3s = renderRemotion(
+    React.createElement(AdaptiveVideoOverlay, {
+      videoSrc: "test-video.mp4",
+      aiEditPlan: plan,
+    }),
+    "SubtitlesTest3s",
+    90,
+    1800
+  );
+  assert.ok(htmlAt3s.includes("Hi, I am Frank Balogun"));
+  assert.ok(!htmlAt3s.includes("We use S3 Glacier to cut storage cost"));
+
+  // Frame 600 = 20.0s -> second subtitle active
+  const htmlAt20s = renderRemotion(
+    React.createElement(AdaptiveVideoOverlay, {
+      videoSrc: "test-video.mp4",
+      aiEditPlan: plan,
+    }),
+    "SubtitlesTest20s",
+    600,
+    1800
+  );
+  assert.ok(htmlAt20s.includes("We use S3 Glacier to cut storage cost"));
+
+  // Disabled subtitles -> nothing rendered
+  const htmlDisabled = renderRemotion(
+    React.createElement(AdaptiveVideoOverlay, {
+      videoSrc: "test-video.mp4",
+      aiEditPlan: { ...plan, subtitlesEnabled: false },
+    }),
+    "SubtitlesTestDisabled",
+    600,
+    1800
+  );
+  assert.ok(!htmlDisabled.includes("We use S3 Glacier to cut storage cost"));
+});
+

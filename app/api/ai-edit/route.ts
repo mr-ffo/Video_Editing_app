@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "../../../src/lib/serverAuth";
 import { generateAiEditWithGemini } from "../../../src/lib/geminiEditor";
+import { sanitizeSubtitles } from "../../../src/lib/geminiTranscriber";
 import type { AiEditRequest } from "../../../src/types/aiEdit";
 
 export async function POST(request: Request) {
@@ -74,6 +75,16 @@ export async function POST(request: Request) {
           ? body.revisionInstruction.trim()
           : undefined,
       previousPlan: body.previousPlan,
+      transcript: Array.isArray(body.transcript)
+        ? sanitizeSubtitles(
+            body.transcript,
+            typeof body.videoDurationSeconds === "number" &&
+              Number.isFinite(body.videoDurationSeconds) &&
+              body.videoDurationSeconds >= 5
+              ? body.videoDurationSeconds
+              : 60
+          )
+        : undefined,
     };
 
     const { plan, modelUsed } = await generateAiEditWithGemini(
