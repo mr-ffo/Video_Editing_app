@@ -105,7 +105,7 @@ export interface KeywordPopupRequest {
   keyword: string;
   captionId?: string;
   atSeconds: number;
-  mediaPreference: "image" | "video" | "auto";
+  mediaPreference: "image" | "animated" | "video" | "auto";
   prompt?: string;
   assetId?: string;
   reason?: string;

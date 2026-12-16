@@ -69,14 +69,22 @@ export function uint8ArrayToBase64(bytes: Uint8Array): string {
   return btoa(parts.join(""));
 }
 
-/**
- * Extracts and downsamples the audio track from a browser video URL/blob into 8 kHz mono WAV.
- * Returns null gracefully if the video is silent or Web Audio cannot decode the container.
- */
-export async function extractAudioWavForAi(
+export interface AudioWavChunk {
+  wavBytes: Uint8Array;
+  startOffsetSeconds: number;
+  durationSeconds: number;
+  totalVideoDurationSeconds: number;
+  sampleRate: number;
+}
+
+async function decodeMonoAudioSamples(
   videoUrl: string,
   targetSampleRate = 8000
-): Promise<ExtractedAudioResult | null> {
+): Promise<{
+  monoSamples: Float32Array;
+  durationSeconds: number;
+  sampleRate: number;
+} | null> {
   if (typeof window === "undefined") {
     return null;
   }
@@ -140,9 +148,8 @@ export async function extractAudioWavForAi(
       return null;
     }
 
-    const wavBytes = encodeMonoWav(monoSamples, targetSampleRate);
     return {
-      wavBytes,
+      monoSamples,
       durationSeconds: rendered.duration,
       sampleRate: targetSampleRate,
     };
@@ -158,4 +165,58 @@ export async function extractAudioWavForAi(
       }
     }
   }
+}
+
+/**
+ * Extracts and downsamples the audio track from a browser video URL/blob into 8 kHz mono WAV.
+ * Returns null gracefully if the video is silent or Web Audio cannot decode the container.
+ */
+export async function extractAudioWavForAi(
+  videoUrl: string,
+  targetSampleRate = 8000
+): Promise<ExtractedAudioResult | null> {
+  const decoded = await decodeMonoAudioSamples(videoUrl, targetSampleRate);
+  if (!decoded) return null;
+
+  return {
+    wavBytes: encodeMonoWav(decoded.monoSamples, decoded.sampleRate),
+    durationSeconds: decoded.durationSeconds,
+    sampleRate: decoded.sampleRate,
+  };
+}
+
+/**
+ * Extracts mono 8 kHz audio and splits longer videos into manageable WAV chunks (default 120s each)
+ * so every spoken sentence from 0:00 to the end transcribes accurately without token truncation or timeouts.
+ */
+export async function extractAudioWavChunksForAi(
+  videoUrl: string,
+  chunkDurationSeconds = 120,
+  targetSampleRate = 8000
+): Promise<AudioWavChunk[]> {
+  const decoded = await decodeMonoAudioSamples(videoUrl, targetSampleRate);
+  if (!decoded) return [];
+
+  const { monoSamples, durationSeconds, sampleRate } = decoded;
+  const chunkSampleCount = Math.max(
+    sampleRate * 10,
+    Math.floor(chunkDurationSeconds * sampleRate)
+  );
+  const chunks: AudioWavChunk[] = [];
+
+  for (let start = 0; start < monoSamples.length; start += chunkSampleCount) {
+    const end = Math.min(monoSamples.length, start + chunkSampleCount);
+    const slice = monoSamples.subarray(start, end);
+    if (slice.length < sampleRate * 0.2) continue;
+
+    chunks.push({
+      wavBytes: encodeMonoWav(slice, sampleRate),
+      startOffsetSeconds: Number((start / sampleRate).toFixed(2)),
+      durationSeconds: Number((slice.length / sampleRate).toFixed(2)),
+      totalVideoDurationSeconds: Number(durationSeconds.toFixed(2)),
+      sampleRate,
+    });
+  }
+
+  return chunks;
 }

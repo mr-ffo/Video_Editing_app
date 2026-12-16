@@ -155,14 +155,14 @@ export interface TranscribeAudioRequest {
 export interface SuggestedKeywordHint {
   keyword: string;
   atSeconds: number;
-  mediaPreference: "image" | "video" | "auto";
+  mediaPreference: "image" | "animated" | "video" | "auto";
   reason?: string;
 }
 
 export function sanitizeSuggestedKeywords(
   raw: unknown,
   maxDurationSeconds: number,
-  maxCount = 10
+  maxCount = 16
 ): SuggestedKeywordHint[] {
   const durationSec = clamp(Number(maxDurationSeconds) || 60, 1, 1800);
   if (!Array.isArray(raw)) return [];
@@ -174,7 +174,7 @@ export function sanitizeSuggestedKeywords(
     if (!item || typeof item !== "object") continue;
     const k = item as Record<string, unknown>;
     if (typeof k.keyword !== "string") continue;
-    const keyword = k.keyword.replace(/\s+/g, " ").trim();
+    const keyword = k.keyword.replace(/\s+/g, " ").trim().slice(0, 140);
     if (!keyword) continue;
 
     const atSeconds = Number(
@@ -186,7 +186,10 @@ export function sanitizeSuggestedKeywords(
     seen.add(dedupKey);
 
     const pref: SuggestedKeywordHint["mediaPreference"] =
-      k.mediaPreference === "video" || k.mediaPreference === "image"
+      k.mediaPreference === "animated" ||
+      k.mediaPreference === "video" ||
+      k.mediaPreference === "image" ||
+      k.mediaPreference === "auto"
         ? k.mediaPreference
         : "image";
 
@@ -210,7 +213,7 @@ export function sanitizeSuggestedKeywords(
 
 /**
  * Calls Google Gemini multimodal audio API over IPv4 to produce timestamped subtitle segments,
- * detected filler/silence cut regions, an inferred topic summary, and visual keyword suggestions.
+ * detected filler/silence cut regions, an inferred topic summary, and visual keyword/sentence suggestions.
  */
 export async function transcribeAudioWithGemini(
   request: TranscribeAudioRequest,
@@ -230,13 +233,16 @@ export async function transcribeAudioWithGemini(
   const topicHint = request.videoTopic?.trim()
     ? `Topic context (to spell technical terms/acronyms accurately): "${request.videoTopic.trim()}".\n`
     : "";
-  const targetKwCount = durationSec > 180 ? "6 to 10" : "4 to 6";
+  const targetKwCount = durationSec > 180 ? "6 to 12" : "3 to 6";
 
-  const prompt = `Analyze this ${durationSec.toFixed(1)}-second audio track, understand what the speaker is explaining, and return FOUR things in strict JSON:
-1. "inferredTopic": 1 concise sentence describing what this video is about based on the speech.
-2. "segments": spoken speech transcribed into short, broadcast-style subtitle segments (4 to 10 words each, 1.5s to 4.5s). Cleanly omit standalone filler sounds from subtitle text.
-3. "cuts": timestamps of obvious dead-air silences (> 0.65 seconds long) or standalone hesitation fillers ("um", "uh", "em", "er") that can be trimmed cleanly without cutting real words. Only include clear pauses/fillers.
-4. "suggestedKeywords": ${targetKwCount} specific spoken words or short technical concepts spread across the timeline that would visually confuse or bore a viewer without an on-screen image pop-up (tools, AWS services, architecture terms, metrics, concrete nouns), each with its spoken "atSeconds", "mediaPreference": "image", and short "reason".
+  const prompt = `Analyze this entire ${durationSec.toFixed(1)}-second audio track from 0.0s all the way to ${durationSec.toFixed(1)}s and return FOUR things in strict JSON:
+1. "inferredTopic": 1 concise sentence describing what this video/section is about based on the speech.
+2. "segments": CRITICAL — transcribe 100% of ALL spoken speech sequentially from 0.0s to ${durationSec.toFixed(1)}s into short, natural subtitle segments (4 to 12 words each, 1.5s to 4.5s). NEVER summarize, skip spoken parts, or stop early before ${durationSec.toFixed(1)}s.
+3. "cuts": timestamps of obvious dead-air silences (> 0.65 seconds long) or standalone hesitation fillers ("um", "uh", "em", "er") that can be trimmed cleanly without cutting real words.
+4. "suggestedKeywords": ${targetKwCount} key spoken words OR meaningful full sentences/clauses from speech that make sense to turn into an on-screen visual pop-up:
+   - Use "mediaPreference": "animated" for processes, workflows, concepts, or sentences best illustrated as animated motion graphics/diagrams.
+   - Use "mediaPreference": "image" for concrete objects, tools, AWS icons, comparisons, or static visual illustrations.
+   - Use "mediaPreference": "video" when a motion/B-roll clip pop-up fits best.
 
 ${topicHint}Rules:
 - Return strict JSON ONLY matching:
@@ -244,7 +250,7 @@ ${topicHint}Rules:
   "inferredTopic": string,
   "segments": [{ "startSeconds": number, "endSeconds": number, "text": string }],
   "cuts": [{ "startSeconds": number, "endSeconds": number, "reason": "silence" | "filler_um" | "filler_uh" | "filler_em" | "filler_like" }],
-  "suggestedKeywords": [{ "keyword": string, "atSeconds": number, "mediaPreference": "image" | "video" | "auto", "reason": string }]
+  "suggestedKeywords": [{ "keyword": string, "atSeconds": number, "mediaPreference": "image" | "animated" | "video" | "auto", "reason": string }]
 }
 - Use accurate technical spelling (e.g. AWS, IAM, S3, Glacier, Lambda, Docker, Kubernetes, CI/CD, API).
 - All timestamps must be strictly within 0..${durationSec.toFixed(1)}.
@@ -276,6 +282,7 @@ ${topicHint}Rules:
           generationConfig: {
             responseMimeType: "application/json",
             temperature: 0.1,
+            maxOutputTokens: 65536,
           },
         },
         90000
@@ -307,7 +314,7 @@ ${topicHint}Rules:
       const suggestedKeywords = sanitizeSuggestedKeywords(
         rawJson.suggestedKeywords,
         durationSec,
-        10
+        14
       );
       const inferredTopic =
         typeof rawJson.inferredTopic === "string"
@@ -340,7 +347,8 @@ ${topicHint}Rules:
 
 /**
  * Reads an edited subtitle transcript so Gemini understands the full video context
- * and automatically selects the best words/phrases that need on-screen image pop-ups.
+ * and automatically selects both key words AND meaningful sentences that need animated graphics,
+ * image pop-ups, or video B-roll.
  */
 export async function analyzeCaptionsForKeywords(
   request: {
@@ -360,10 +368,10 @@ export async function analyzeCaptionsForKeywords(
   }
 
   const durationSec = clamp(Number(request.videoDurationSeconds) || 60, 1, 1800);
-  const formattedTranscript = formatTranscriptForPrompt(request.segments, 350);
-  const targetCount = durationSec > 240 ? "6 to 10" : durationSec > 90 ? "4 to 7" : "3 to 5";
+  const formattedTranscript = formatTranscriptForPrompt(request.segments, 600);
+  const targetCount = durationSec > 360 ? "8 to 14" : durationSec > 120 ? "5 to 9" : "3 to 6";
 
-  const prompt = `Read this timestamped video transcript carefully, understand the core message and every technical/visual concept being taught, and return strict JSON:
+  const prompt = `Read this ENTIRE timestamped video transcript carefully, understand the full story/lesson from start to finish, and return strict JSON:
 
 DURATION: ${durationSec.toFixed(1)} seconds
 ${request.videoTopic?.trim() ? `CREATOR TOPIC NOTE: "${request.videoTopic.trim()}"\n` : ""}
@@ -372,21 +380,25 @@ ${formattedTranscript}
 
 Return strict JSON ONLY:
 {
-  "inferredTopic": "1-2 clear sentences summarizing what this video teaches based on the captions",
+  "inferredTopic": "1-2 clear sentences summarizing what this video teaches based on all captions",
   "suggestedTitle": "Short punchy video title (3 to 7 words)",
   "suggestedKeywords": [
     {
-      "keyword": "Exact spoken word or short phrase from transcript (e.g. 'S3 Glacier', 'Load Balancer', 'IAM Policy')",
+      "keyword": "Exact spoken word, phrase, OR full meaningful sentence from transcript",
       "atSeconds": number,
-      "mediaPreference": "image",
-      "reason": "Short explanation of why a visual pop-up helps viewers understand this moment"
+      "mediaPreference": "image" | "animated" | "video",
+      "reason": "Why turning this word/sentence into an image, animated graphic, or video pop-up makes the video clearer"
     }
   ]
 }
 
 Rules:
-- Select ${targetCount} high-value visual keywords spread across different timestamps in the transcript (0..${durationSec.toFixed(1)}).
-- Choose concrete tools, systems, cost comparisons, architectures, metrics, or visual objects mentioned in the captions — never filler words like "really" or "today".
+- Select ${targetCount} high-value visual moments spread evenly across the whole timeline (0..${durationSec.toFixed(1)}).
+- Mix both crisp technical keywords (e.g. "S3 Glacier") AND complete meaningful sentences from the captions that deserve visualization (e.g. "moving cold data cuts storage bills by 80 percent").
+- Choose the best visual mode for each item:
+  * "animated" -> workflows, multi-step processes, comparisons, numbers changing, or kinetic diagrams
+  * "image" -> concrete tools, cloud icons, product/concept illustrations
+  * "video" -> real-world action, screen/workflow B-roll moments
 - Set "atSeconds" to the exact spoken startSeconds from the matching transcript line.`;
 
   let lastError = "Gemini caption analysis failed.";
@@ -403,6 +415,7 @@ Rules:
           generationConfig: {
             responseMimeType: "application/json",
             temperature: 0.2,
+            maxOutputTokens: 16384,
           },
         },
         60000
@@ -440,7 +453,7 @@ Rules:
       const suggestedKeywords = sanitizeSuggestedKeywords(
         rawJson.suggestedKeywords,
         durationSec,
-        10
+        16
       );
 
       return {

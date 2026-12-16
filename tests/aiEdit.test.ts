@@ -638,23 +638,26 @@ test("saveGuidedProjectsToStorage and loadGuidedProjectsFromStorage persist mult
   }
 });
 
-test("sanitizeSuggestedKeywords clamps timestamps, deduplicates close repeats, and defaults mediaPreference", () => {
+test("sanitizeSuggestedKeywords clamps timestamps, deduplicates close repeats, and supports animated sentences", () => {
   const cleaned = sanitizeSuggestedKeywords(
     [
       { keyword: "  S3 Glacier ", atSeconds: 12.44, mediaPreference: "image", reason: "Cold storage visual" },
       { keyword: "S3 Glacier", atSeconds: 13.1, mediaPreference: "image" },
+      { keyword: "Moving data into Glacier cuts storage bills by 80 percent", atSeconds: 28.5, mediaPreference: "animated" },
       { keyword: "AWS Lambda", atSeconds: 999, mediaPreference: "unknown" },
     ],
     60
   );
 
-  assert.equal(cleaned.length, 2);
+  assert.equal(cleaned.length, 3);
   assert.equal(cleaned[0].keyword, "S3 Glacier");
   assert.equal(cleaned[0].atSeconds, 12.4);
   assert.equal(cleaned[0].reason, "Cold storage visual");
-  assert.equal(cleaned[1].keyword, "AWS Lambda");
-  assert.equal(cleaned[1].atSeconds, 59);
-  assert.equal(cleaned[1].mediaPreference, "image");
+  assert.equal(cleaned[1].keyword, "Moving data into Glacier cuts storage bills by 80 percent");
+  assert.equal(cleaned[1].mediaPreference, "animated");
+  assert.equal(cleaned[2].keyword, "AWS Lambda");
+  assert.equal(cleaned[2].atSeconds, 59);
+  assert.equal(cleaned[2].mediaPreference, "image");
 });
 
 test("saveAiVisualToCache & findReusableVisualForKeyword reuse project and cached visuals without regenerating", () => {

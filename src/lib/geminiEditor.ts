@@ -189,7 +189,7 @@ export function sanitizeAiEditPlan(
   // 4. Keyword / Text Pop-Up Callouts
   const rawCues = Array.isArray(raw.keywordCues) ? raw.keywordCues : [];
   const keywordCues: KeywordCue[] = rawCues
-    .slice(0, 8)
+    .slice(0, 16)
     .map((c, idx) => {
       const cueObj = c as Record<string, unknown>;
       const kw =
@@ -691,7 +691,7 @@ function buildGeminiPrompt(req: AiEditRequest): string {
           .join("\n")
       : "  (none explicitly selected — choose 2-5 best moments from captions)";
 
-  const transcriptBlock = formatTranscriptForPrompt(req.transcript);
+  const transcriptBlock = formatTranscriptForPrompt(req.transcript, 600);
   const hasTranscript = Array.isArray(req.transcript) && req.transcript.length > 0;
 
   const revisionSection =
@@ -737,7 +737,10 @@ RULES:
 3. MUST place EVERY uploaded/generated asset from UPLOADED / AI-GENERATED PICTURES & VIDEO POP-UPS above into "mediaPopups" using its EXACT "assetId", timed right at the caption timestamp where that keyword/subject is spoken!
    - Allowed "layout": "card-top-right", "card-bottom-right", "card-left", "center-spotlight", "fullscreen-broll"
    - Allowed "animation": "pop", "slide-left", "slide-up", "zoom"
-4. For every item in CREATOR-SELECTED CAPTION KEYWORDS (plus 2-4 additional spoken highlights), ensure either a matched "mediaPopup" OR a kinetic "keywordCues" overlay triggers at that keyword's exact "atSeconds"!
+4. For every item in CREATOR-SELECTED CAPTION KEYWORDS (whether a single keyword OR a full sentence):
+   - If preference="animated": animate its matched asset in "mediaPopups" with "animation": "zoom" or "slide-up" AND add a dynamic "keywordCues" overlay (or enable "diagram"/"metrics" when illustrating a workflow or numbers).
+   - If preference="image": pair it with its matched image asset in "mediaPopups" using "pop" or "slide-left".
+   - If preference="video": pair it with its matched video clip in "fullscreen-broll" or "card-top-right" (or use a kinetic visual callout if no clip is uploaded yet).
 5. ${req.enableAutoZoom !== false ? 'Add 2 to 5 smooth "zoomCues" (scale 1.12 to 1.22, duration 2.5 to 4.5s, focusX: 50, focusY: 42) on key emphasis moments or hooks — avoid overlapping active split-screen diagram timestamps.' : 'Set "zoomCues": [].'}
 6. ${req.enableRetentionHooks !== false ? 'Add "retentionHooks": include 1 "opening-hook" around 0.4s (using Chosen Opening Hook Text if provided) and 1 to 3 mid-video "re-hook" pattern interrupts at natural topic transitions to keep viewer attention high.' : 'Set "retentionHooks": [].'}
 7. Set "diagram.enabled" to true ONLY if the edited captions explain a technical architecture, multi-step workflow, or pipeline, timed right when explained using ONLY mentioned services. Otherwise set "diagram": { "enabled": false, "title": "", "atSeconds": 0, "durationSeconds": 4 }.

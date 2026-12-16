@@ -38,7 +38,7 @@ export interface GuidedProject {
   suggestedKeywords: Array<{
     keyword: string;
     atSeconds: number;
-    mediaPreference: "image" | "video" | "auto";
+    mediaPreference: "image" | "animated" | "video" | "auto";
     reason?: string;
   }>;
   selectedKeywords: KeywordPopupRequest[];

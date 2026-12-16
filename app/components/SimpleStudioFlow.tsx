@@ -13,7 +13,7 @@ import type {
 } from "../../src/types/aiEdit";
 import type { CutRegion } from "../../src/types/video";
 import {
-  extractAudioWavForAi,
+  extractAudioWavChunksForAi,
   uint8ArrayToBase64,
 } from "../../src/lib/audioExtractor";
 import type { AspectRatio } from "../../src/types/scene";
@@ -138,7 +138,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
   // Step 2: Captions, Selected Pop-Up Keywords & Detected Cuts
   const [isTranscribing, setIsTranscribing] = useState<boolean>(false);
+  const [transcribeProgress, setTranscribeProgress] = useState<string | null>(null);
   const [isAnalyzingCaptions, setIsAnalyzingCaptions] = useState<boolean>(false);
+  const [expandAllSubtitles, setExpandAllSubtitles] = useState<boolean>(false);
   const [transcript, setTranscript] = useState<SubtitleSegment[]>([]);
   const [transcriptVideoUrl, setTranscriptVideoUrl] = useState<string | null>(null);
   const [transcriptNotice, setTranscriptNotice] = useState<string | null>(null);
@@ -147,7 +149,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     Array<{
       keyword: string;
       atSeconds: number;
-      mediaPreference: "image" | "video" | "auto";
+      mediaPreference: "image" | "animated" | "video" | "auto";
       reason?: string;
     }>
   >([]);
@@ -577,8 +579,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   };
 
   const extractCaptionsForCurrentVideo = async (
-    targetUrl: string = videoUrl,
-    targetDuration: number = videoDurationSeconds
+    targetUrl: string = videoUrl
   ) => {
     let resolvedTargetUrl = targetUrl;
     if (!resolvedTargetUrl && videoS3Key) {
@@ -601,10 +602,11 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     setAiError(null);
     setTranscriptNotice(null);
     setIsTranscribing(true);
+    setTranscribeProgress("Preparing audio track...");
 
     try {
-      const extracted = await extractAudioWavForAi(resolvedTargetUrl);
-      if (!extracted || extracted.wavBytes.byteLength === 0) {
+      const chunks = await extractAudioWavChunksForAi(resolvedTargetUrl, 120);
+      if (chunks.length === 0) {
         setTranscriptNotice(
           "No audio track detected (silent video or unsupported container). You can add captions manually below or skip straight to Step 3."
         );
@@ -613,94 +615,182 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         return;
       }
 
-      let transcribeBody: Record<string, unknown>;
-      if (extracted.wavBytes.byteLength > 2_500_000) {
-        const urlRes = await fetch("/api/upload-url", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            fileName: "audio-track.wav",
-            contentType: "audio/wav",
-          }),
-        });
-        const urlData = await urlRes.json();
-        if (!urlRes.ok || !urlData.uploadUrl || (!urlData.readUrl && !urlData.publicUrl)) {
-          throw new Error(urlData.error || "Could not prepare audio upload.");
-        }
+      const allSegments: SubtitleSegment[] = [];
+      const allCuts: Array<CutRegion & { id: string; enabled: boolean }> = [];
+      const allSuggestions: Array<{
+        keyword: string;
+        atSeconds: number;
+        mediaPreference: "image" | "animated" | "video" | "auto";
+        reason?: string;
+      }> = [];
+      const inferredTopics: string[] = [];
+      let failedChunks = 0;
 
-        const putRes = await fetch(urlData.uploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": "audio/wav" },
-          body: new Blob([extracted.wavBytes.slice().buffer], {
-            type: "audio/wav",
-          }),
-        });
-        if (!putRes.ok) {
-          throw new Error(`Audio upload returned ${putRes.status}`);
-        }
+      for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
+        const chunk = chunks[cIdx];
+        const partStart = formatClock(chunk.startOffsetSeconds);
+        const partEnd = formatClock(
+          chunk.startOffsetSeconds + chunk.durationSeconds
+        );
+        setTranscribeProgress(
+          chunks.length > 1
+            ? `Transcribing part ${cIdx + 1}/${chunks.length} (${partStart}–${partEnd})...`
+            : `Listening & extracting all subtitles (${partStart}–${partEnd})...`
+        );
 
-        transcribeBody = {
-          audioKey: urlData.fileKey,
-          audioUrl: urlData.readUrl || urlData.publicUrl,
-          mimeType: "audio/wav",
-          videoDurationSeconds: targetDuration,
-          videoTopic: videoTopic.trim() || undefined,
-        };
-      } else {
-        transcribeBody = {
-          audioBase64: uint8ArrayToBase64(extracted.wavBytes),
-          mimeType: "audio/wav",
-          videoDurationSeconds: targetDuration,
-          videoTopic: videoTopic.trim() || undefined,
-        };
+        let chunkSuccess = false;
+        for (let attempt = 0; attempt < 2 && !chunkSuccess; attempt++) {
+          try {
+            let transcribeBody: Record<string, unknown>;
+            if (chunk.wavBytes.byteLength > 2_500_000) {
+              const urlRes = await fetch("/api/upload-url", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  fileName: `audio-part-${cIdx + 1}.wav`,
+                  contentType: "audio/wav",
+                }),
+              });
+              const urlData = await urlRes.json();
+              if (!urlRes.ok || !urlData.uploadUrl || (!urlData.readUrl && !urlData.publicUrl)) {
+                throw new Error(urlData.error || "Could not prepare audio upload.");
+              }
+
+              const putRes = await fetch(urlData.uploadUrl, {
+                method: "PUT",
+                headers: { "Content-Type": "audio/wav" },
+                body: new Blob([chunk.wavBytes.slice().buffer], {
+                  type: "audio/wav",
+                }),
+              });
+              if (!putRes.ok) {
+                throw new Error(`Audio upload returned ${putRes.status}`);
+              }
+
+              transcribeBody = {
+                audioKey: urlData.fileKey,
+                audioUrl: urlData.readUrl || urlData.publicUrl,
+                mimeType: "audio/wav",
+                videoDurationSeconds: chunk.durationSeconds,
+                videoTopic: videoTopic.trim() || undefined,
+              };
+            } else {
+              transcribeBody = {
+                audioBase64: uint8ArrayToBase64(chunk.wavBytes),
+                mimeType: "audio/wav",
+                videoDurationSeconds: chunk.durationSeconds,
+                videoTopic: videoTopic.trim() || undefined,
+              };
+            }
+
+            const transRes = await fetch("/api/ai-transcribe", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(transcribeBody),
+            });
+            const transData = await transRes.json();
+            if (!transRes.ok) {
+              throw new Error(transData.error || "Speech transcription failed.");
+            }
+
+            const chunkSegs: SubtitleSegment[] = Array.isArray(transData.segments)
+              ? transData.segments
+              : [];
+            chunkSegs.forEach((seg) => {
+              allSegments.push({
+                id: `sub-${allSegments.length + 1}`,
+                startSeconds: Number(
+                  (seg.startSeconds + chunk.startOffsetSeconds).toFixed(2)
+                ),
+                endSeconds: Number(
+                  (seg.endSeconds + chunk.startOffsetSeconds).toFixed(2)
+                ),
+                text: seg.text,
+              });
+            });
+
+            const rawCuts: CutRegion[] = Array.isArray(transData.cuts)
+              ? transData.cuts
+              : [];
+            rawCuts.forEach((cut) => {
+              const s = Number(
+                ((cut.startSeconds ?? 0) + chunk.startOffsetSeconds).toFixed(2)
+              );
+              const e = Number(
+                ((cut.endSeconds ?? 0) + chunk.startOffsetSeconds).toFixed(2)
+              );
+              allCuts.push({
+                startSeconds: s,
+                endSeconds: e,
+                startFrame: Math.round(s * 30),
+                endFrame: Math.round(e * 30),
+                reason: cut.reason || "silence",
+                id: `cut-${allCuts.length + 1}`,
+                enabled: true,
+              });
+            });
+
+            if (Array.isArray(transData.suggestedKeywords)) {
+              transData.suggestedKeywords.forEach(
+                (kw: {
+                  keyword: string;
+                  atSeconds: number;
+                  mediaPreference?: "image" | "animated" | "video" | "auto";
+                  reason?: string;
+                }) => {
+                  allSuggestions.push({
+                    keyword: kw.keyword,
+                    atSeconds: Number(
+                      ((kw.atSeconds || 0) + chunk.startOffsetSeconds).toFixed(1)
+                    ),
+                    mediaPreference: kw.mediaPreference || "image",
+                    reason: kw.reason,
+                  });
+                }
+              );
+            }
+
+            if (
+              typeof transData.inferredTopic === "string" &&
+              transData.inferredTopic.trim()
+            ) {
+              inferredTopics.push(transData.inferredTopic.trim());
+            }
+
+            chunkSuccess = true;
+          } catch (chunkErr) {
+            if (attempt === 1) {
+              failedChunks += 1;
+              if (chunks.length === 1) throw chunkErr;
+            }
+          }
+        }
       }
 
-      const transRes = await fetch("/api/ai-transcribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(transcribeBody),
-      });
-      const transData = await transRes.json();
-      if (!transRes.ok) {
-        throw new Error(transData.error || "Speech transcription failed.");
-      }
-
-      const segs: SubtitleSegment[] = Array.isArray(transData.segments)
-        ? transData.segments
-        : [];
-      setTranscript(segs);
+      setTranscript(allSegments);
       setTranscriptVideoUrl(resolvedTargetUrl);
+      setDetectedCuts(allCuts);
 
-      const rawCuts: CutRegion[] = Array.isArray(transData.cuts) ? transData.cuts : [];
-      setDetectedCuts(
-        rawCuts.map((c, idx) => ({
-          ...c,
-          id: `cut-${idx + 1}`,
-          enabled: true,
-        }))
-      );
-
-      if (
-        typeof transData.inferredTopic === "string" &&
-        transData.inferredTopic.trim() &&
-        !videoTopic.trim()
-      ) {
-        setVideoTopic(transData.inferredTopic.trim());
+      if (inferredTopics.length > 0 && !videoTopic.trim()) {
+        setVideoTopic(inferredTopics[0]);
       }
 
-      if (Array.isArray(transData.suggestedKeywords)) {
-        setSuggestedKeywords(transData.suggestedKeywords);
-        await applyAiKeywordSuggestions(transData.suggestedKeywords, segs);
-        if (segs.length > 0 && transData.suggestedKeywords.length > 0) {
-          setTranscriptNotice(
-            `✨ AI read your video and auto-selected ${transData.suggestedKeywords.length} keyword(s) for visual pop-ups. Tap any word below to adjust.`
-          );
-        }
+      if (allSuggestions.length > 0) {
+        setSuggestedKeywords(allSuggestions);
+        await applyAiKeywordSuggestions(allSuggestions, allSegments);
       }
 
-      if (segs.length === 0) {
+      if (allSegments.length === 0) {
         setTranscriptNotice(
           "No clear speech detected — you can add manual captions below or continue to describe your video."
+        );
+      } else if (failedChunks > 0) {
+        setTranscriptNotice(
+          `Loaded ${allSegments.length} subtitles (${failedChunks} audio segment failed temporarily — you can click Re-extract Audio or click AI Auto-Pick Words & Sentences).`
+        );
+      } else if (allSuggestions.length > 0) {
+        setTranscriptNotice(
+          `✨ Extracted all ${allSegments.length} subtitles across the full video and auto-selected ${allSuggestions.length} words & sentences for animated/image/video pop-ups.`
         );
       }
       setStep(2);
@@ -712,6 +802,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       setStep(2);
     } finally {
       setIsTranscribing(false);
+      setTranscribeProgress(null);
     }
   };
 
@@ -719,7 +810,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     suggestions: Array<{
       keyword: string;
       atSeconds: number;
-      mediaPreference: "image" | "video" | "auto";
+      mediaPreference: "image" | "animated" | "video" | "auto";
       reason?: string;
     }>,
     segments: SubtitleSegment[]
@@ -841,7 +932,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       await applyAiKeywordSuggestions(suggestions, transcript);
 
       setTranscriptNotice(
-        `✨ Gemini read your captions, understood the topic, and auto-selected ${suggestions.length} visual pop-up word(s) (reusing any saved images).`
+        `✨ Gemini read all ${transcript.length} captions, understood the topic, and auto-selected ${suggestions.length} word(s) & sentence(s) for animated, image, and video pop-ups (reusing saved images).`
       );
     } catch (err: unknown) {
       setAiError(
@@ -861,14 +952,14 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     setHasCustomVideo(true);
     setVideoDurationSeconds(68);
     setAspectRatio("16:9");
-    extractCaptionsForCurrentVideo("test-video.mp4", 68);
+    extractCaptionsForCurrentVideo("test-video.mp4");
   };
 
   const toggleCaptionKeyword = (
     keyword: string,
     atSeconds: number,
     captionId?: string,
-    preferredKind: "image" | "video" | "auto" = "image"
+    preferredKind: "image" | "animated" | "video" | "auto" = "image"
   ) => {
     const normalized = keyword.trim().toLowerCase();
     if (!normalized) return;
@@ -1144,8 +1235,13 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
       // 2. Generate brand new visual once and save alongside subtitles/cache
       try {
-        const promptText = `Clean, modern visual graphic / illustration for "${kw.keyword}"`;
-        const noteText = `Show at ${kw.atSeconds}s for keyword "${kw.keyword}"`;
+        const isAnimated = kw.mediaPreference === "animated";
+        const promptText = isAnimated
+          ? `Clean, dynamic animated infographic motion-graphic diagram illustrating: "${kw.keyword}"`
+          : `Clean, modern visual graphic / illustration for "${kw.keyword}"`;
+        const noteText = isAnimated
+          ? `Animated motion graphic at ${kw.atSeconds}s for "${kw.keyword}"`
+          : `Show at ${kw.atSeconds}s for keyword "${kw.keyword}"`;
         const created = await generateSingleVisualAsset(
           promptText,
           noteText,
@@ -2216,7 +2312,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                 {isTranscribing ? (
                   <>
                     <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                    <span>Listening &amp; extracting captions...</span>
+                    <span>{transcribeProgress || "Listening & extracting all subtitles..."}</span>
                   </>
                 ) : (
                   <span>Next: Extract Captions →</span>
@@ -2234,7 +2330,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                   2. Edit Captions &amp; Pick Keywords for Pop-Ups
                 </h2>
                 <p className="text-xs text-slate-400 mt-1">
-                  AI reads your captions to pick words needing visual pop-ups automatically. Edit any line or <strong className="text-blue-300">click any word</strong> to customize.
+                  AI reads your captions to pick key words and sentences automatically. Edit any line, or click <strong className="text-blue-300">words / + Sentence</strong> below to turn them into animated graphics, images, or video pop-ups.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -2245,8 +2341,8 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                   className="rounded-lg border border-indigo-500/40 bg-indigo-600/20 px-3 py-1.5 text-[11px] font-bold text-indigo-200 hover:bg-indigo-600/35 disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   {isAnalyzingCaptions
-                    ? "Reading Captions..."
-                    : "✨ AI Auto-Pick Keywords from Captions"}
+                    ? "Reading All Captions..."
+                    : "✨ AI Auto-Pick Words & Sentences"}
                 </button>
                 <button
                   type="button"
@@ -2257,7 +2353,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                   }}
                   className="rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
                 >
-                  {isTranscribing ? "Transcribing..." : "↻ Re-extract Audio"}
+                  {isTranscribing
+                    ? transcribeProgress || "Extracting All Subtitles..."
+                    : "↻ Re-extract Audio"}
                 </button>
               </div>
             </div>
@@ -2275,22 +2373,28 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               </div>
             )}
 
-            {/* AI Suggested / Auto-Selected Visual Keywords */}
+            {/* AI Suggested / Auto-Selected Visual Keywords & Sentences */}
             {suggestedKeywords.length > 0 && (
               <div className="rounded-2xl border border-indigo-500/25 bg-indigo-950/20 p-3.5 space-y-2">
                 <p className="text-[11px] font-bold text-indigo-200">
-                  ✨ AI Auto-Selected Words for Image Pop-Ups (click to toggle):
+                  ✨ AI Auto-Selected Words &amp; Sentences for Visual Pop-Ups (click to toggle):
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {suggestedKeywords.map((sk, idx) => {
                     const isPicked = selectedKeywords.some(
                       (k) => k.keyword.toLowerCase() === sk.keyword.toLowerCase()
                     );
+                    const modeIcon =
+                      sk.mediaPreference === "animated"
+                        ? "✨"
+                        : sk.mediaPreference === "video"
+                        ? "🎬"
+                        : "🖼️";
                     return (
                       <button
                         key={`${sk.keyword}-${idx}`}
                         type="button"
-                        title={sk.reason || "Click to toggle this pop-up keyword"}
+                        title={sk.reason || "Click to toggle this pop-up"}
                         onClick={() =>
                           toggleCaptionKeyword(
                             sk.keyword,
@@ -2299,14 +2403,14 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                             sk.mediaPreference
                           )
                         }
-                        className={`rounded-full px-3 py-1 text-[11px] font-semibold border transition-all cursor-pointer ${
+                        className={`rounded-full px-3 py-1 text-[11px] font-semibold border transition-all cursor-pointer max-w-full truncate ${
                           isPicked
                             ? "border-blue-400 bg-blue-600 text-white"
                             : "border-indigo-500/30 bg-slate-900/80 text-indigo-200 hover:border-blue-400"
                         }`}
                       >
                         {isPicked ? "✓ " : "+ "}
-                        {sk.keyword} ({formatClock(sk.atSeconds)})
+                        {modeIcon} {sk.keyword} ({formatClock(sk.atSeconds)})
                       </button>
                     );
                   })}
@@ -2314,8 +2418,32 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               </div>
             )}
 
-            {/* Editable Captions + Clickable Word Picker */}
-            <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+            {/* All Subtitles Header + Expand Toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-200">
+                📝 All Subtitles ({transcript.length} line{transcript.length === 1 ? "" : "s"}
+                {transcript.length > 0
+                  ? ` • 0:00 – ${formatClock(transcript[transcript.length - 1]?.endSeconds || 0)}`
+                  : ""}
+                )
+              </span>
+              {transcript.length > 4 && (
+                <button
+                  type="button"
+                  onClick={() => setExpandAllSubtitles((prev) => !prev)}
+                  className="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
+                >
+                  {expandAllSubtitles ? "↕ Compact Scroll Box" : "↕ Show All Subtitles"}
+                </button>
+              )}
+            </div>
+
+            {/* Editable Captions + Clickable Word & Sentence Picker */}
+            <div
+              className={`space-y-2.5 pr-1 ${
+                expandAllSubtitles ? "" : "max-h-[420px] overflow-y-auto"
+              }`}
+            >
               {transcript.length === 0 ? (
                 <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5 text-center space-y-2">
                   <p className="text-xs text-slate-400">
@@ -2341,12 +2469,17 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               ) : (
                 transcript.map((seg) => {
                   const words = extractWordsFromCaption(seg.text);
+                  const sentencePicked = selectedKeywords.some(
+                    (k) =>
+                      k.keyword.trim().toLowerCase() === seg.text.trim().toLowerCase() &&
+                      Math.abs(k.atSeconds - seg.startSeconds) < 3
+                  );
                   return (
                     <div
                       key={seg.id}
                       className="rounded-xl border border-slate-800 bg-slate-950/75 p-3 space-y-2"
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="shrink-0 rounded bg-blue-500/15 px-2 py-0.5 text-[10px] font-mono font-bold text-blue-300">
                           {formatClock(seg.startSeconds)} – {formatClock(seg.endSeconds)}
                         </span>
@@ -2361,8 +2494,27 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                               )
                             );
                           }}
-                          className="flex-1 rounded-lg border border-slate-800 bg-slate-900/90 px-2.5 py-1 text-xs text-white focus:border-blue-500 focus:outline-none"
+                          className="flex-1 min-w-[180px] rounded-lg border border-slate-800 bg-slate-900/90 px-2.5 py-1 text-xs text-white focus:border-blue-500 focus:outline-none"
                         />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            toggleCaptionKeyword(
+                              seg.text,
+                              seg.startSeconds,
+                              seg.id,
+                              "animated"
+                            )
+                          }
+                          title="Select this full sentence to animate or turn into an image/video pop-up"
+                          className={`shrink-0 rounded-lg border px-2 py-1 text-[10px] font-bold transition-colors cursor-pointer ${
+                            sentencePicked
+                              ? "border-indigo-400 bg-indigo-600 text-white"
+                              : "border-indigo-500/35 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/25"
+                          }`}
+                        >
+                          {sentencePicked ? "★ Sentence" : "+ Sentence"}
+                        </button>
                         <button
                           type="button"
                           onClick={() =>
@@ -2412,11 +2564,11 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               )}
             </div>
 
-            {/* Custom Phrase Picker + Selected Keywords Tray */}
+            {/* Custom Word / Sentence Picker + Selected Tray */}
             <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-white">
-                  🎯 Selected Keywords for Pop-Ups ({selectedKeywords.length})
+                  🎯 Selected Words &amp; Sentences for Pop-Ups ({selectedKeywords.length})
                 </span>
                 <div className="flex gap-2">
                   <input
@@ -2433,12 +2585,13 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                         toggleCaptionKeyword(
                           kw,
                           matchingSeg ? matchingSeg.startSeconds : 5,
-                          matchingSeg?.id
+                          matchingSeg?.id,
+                          kw.includes(" ") ? "animated" : "image"
                         );
                         setCustomKeywordInput("");
                       }
                     }}
-                    placeholder="Add phrase (e.g. 'S3 Glacier')"
+                    placeholder="Add word or sentence (e.g. 'S3 Glacier saves 80%')"
                     className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                   />
                   <button
@@ -2452,7 +2605,8 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                       toggleCaptionKeyword(
                         kw,
                         matchingSeg ? matchingSeg.startSeconds : 5,
-                        matchingSeg?.id
+                        matchingSeg?.id,
+                        kw.includes(" ") ? "animated" : "image"
                       );
                       setCustomKeywordInput("");
                     }}
@@ -2468,16 +2622,22 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                   {selectedKeywords.map((kw) => (
                     <div
                       key={kw.id}
-                      className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-100"
+                      className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-100 max-w-full"
                     >
-                      <span className="font-semibold">{kw.keyword}</span>
-                      <span className="text-[10px] text-amber-300/80">
+                      <span className="font-semibold truncate max-w-[260px]" title={kw.keyword}>
+                        {kw.keyword}
+                      </span>
+                      <span className="text-[10px] text-amber-300/80 shrink-0">
                         @{formatClock(kw.atSeconds)}
                       </span>
                       <select
                         value={kw.mediaPreference}
                         onChange={(e) => {
-                          const val = e.target.value as "image" | "video" | "auto";
+                          const val = e.target.value as
+                            | "image"
+                            | "animated"
+                            | "video"
+                            | "auto";
                           setSelectedKeywords((prev) =>
                             prev.map((item) =>
                               item.id === kw.id ? { ...item, mediaPreference: val } : item
@@ -2486,9 +2646,10 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                         }}
                         className="rounded bg-slate-900/90 border border-slate-700 px-1.5 py-0.5 text-[10px] text-white"
                       >
+                        <option value="animated">✨ Animated</option>
                         <option value="image">🖼️ Image</option>
                         <option value="video">🎬 Video Pop-Up</option>
-                        <option value="auto">✨ Auto Graphic</option>
+                        <option value="auto">⚡ Auto Visual</option>
                       </select>
                       <button
                         type="button"
@@ -2504,7 +2665,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                 </div>
               ) : (
                 <p className="text-[11px] text-slate-500">
-                  Click any words in the captions above to pick what should turn into an on-screen picture, B-roll clip, or kinetic graphic.
+                  Click any word or &ldquo;+ Sentence&rdquo; in the subtitles above to turn it into an animated graphic, image, or video pop-up.
                 </p>
               )}
             </div>
