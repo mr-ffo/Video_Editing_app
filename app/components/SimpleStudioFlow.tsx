@@ -5,10 +5,13 @@ import { Player, type PlayerRef } from "@remotion/player";
 import { AdaptiveVideoOverlay } from "../../src/compositions/AdaptiveVideoOverlay";
 import type {
   AiEditPlan,
+  HookAnalysisResult,
+  KeywordPopupRequest,
   MediaPopupAsset,
   MediaPopupKind,
   SubtitleSegment,
 } from "../../src/types/aiEdit";
+import type { CutRegion } from "../../src/types/video";
 import {
   extractAudioWavForAi,
   uint8ArrayToBase64,
@@ -38,6 +41,14 @@ function formatClock(seconds: number): string {
   return `${m}:${String(rem).padStart(2, "0")}`;
 }
 
+function extractWordsFromCaption(text: string): string[] {
+  const words = text
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^a-zA-Z0-9$%-]+|[^a-zA-Z0-9$%-]+$/g, ""))
+    .filter((w) => w.length >= 2);
+  return Array.from(new Set(words));
+}
+
 async function detectVideoMetadata(
   url: string
 ): Promise<{ durationSeconds: number; aspectRatio: AspectRatio }> {
@@ -51,9 +62,10 @@ async function detectVideoMetadata(
 
     video.onloadedmetadata = () => {
       clearTimeout(timeout);
-      const dur = Number.isFinite(video.duration) && video.duration > 1
-        ? Math.round(video.duration)
-        : 60;
+      const dur =
+        Number.isFinite(video.duration) && video.duration > 1
+          ? Math.round(video.duration)
+          : 60;
       const w = video.videoWidth || 1920;
       const h = video.videoHeight || 1080;
       let ratio: AspectRatio = "16:9";
@@ -86,19 +98,40 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   const [isDraggingVideo, setIsDraggingVideo] = useState<boolean>(false);
   const videoInputRef = useRef<HTMLInputElement>(null);
 
-  // Step 2: Name & What You Do
+  // Step 2: Captions, Selected Pop-Up Keywords & Detected Cuts
+  const [isTranscribing, setIsTranscribing] = useState<boolean>(false);
+  const [transcript, setTranscript] = useState<SubtitleSegment[]>([]);
+  const [transcriptVideoUrl, setTranscriptVideoUrl] = useState<string | null>(null);
+  const [transcriptNotice, setTranscriptNotice] = useState<string | null>(null);
+  const [includeSubtitles, setIncludeSubtitles] = useState<boolean>(true);
+  const [suggestedKeywords, setSuggestedKeywords] = useState<
+    Array<{ keyword: string; atSeconds: number; mediaPreference: "image" | "video" | "auto" }>
+  >([]);
+  const [selectedKeywords, setSelectedKeywords] = useState<KeywordPopupRequest[]>([]);
+  const [customKeywordInput, setCustomKeywordInput] = useState<string>("");
+  const [detectedCuts, setDetectedCuts] = useState<
+    Array<CutRegion & { id: string; enabled: boolean }>
+  >([]);
+  const [trimSilenceAndFillers, setTrimSilenceAndFillers] = useState<boolean>(true);
+
+  // Step 3: Creator Info, Topic & AI Retention Coach
   const [speakerName, setSpeakerName] = useState<string>("");
   const [speakerRole, setSpeakerRole] = useState<string>("");
-
-  // Step 3: What the Video Is About
   const [videoTopic, setVideoTopic] = useState<string>("");
   const [videoTitle, setVideoTitle] = useState<string>("");
+  const [openingHookText, setOpeningHookText] = useState<string>("");
+  const [isAnalyzingHooks, setIsAnalyzingHooks] = useState<boolean>(false);
+  const [hookAnalysis, setHookAnalysis] = useState<HookAnalysisResult | null>(null);
 
-  // Step 4: Pictures & Video Pop-Ups
+  // Step 4: Pictures, Video Pop-Ups & Pro Retention Controls
   const [mediaAssets, setMediaAssets] = useState<MediaPopupAsset[]>([]);
   const [additionalPopupNotes, setAdditionalPopupNotes] = useState<string>("");
   const [aiVisualPrompt, setAiVisualPrompt] = useState<string>("");
   const [isGeneratingVisual, setIsGeneratingVisual] = useState<boolean>(false);
+  const [isGeneratingKeywordVisuals, setIsGeneratingKeywordVisuals] = useState<boolean>(false);
+  const [autoGenerateKeywordImages, setAutoGenerateKeywordImages] = useState<boolean>(true);
+  const [enableAutoZoom, setEnableAutoZoom] = useState<boolean>(true);
+  const [enableRetentionHooks, setEnableRetentionHooks] = useState<boolean>(true);
   const [aiVisualNotice, setAiVisualNotice] = useState<string | null>(null);
   const [isDraggingMedia, setIsDraggingMedia] = useState<boolean>(false);
   const mediaInputRef = useRef<HTMLInputElement>(null);
@@ -106,9 +139,6 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   // AI Processing & Review State
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [processingPhase, setProcessingPhase] = useState<string | null>(null);
-  const [transcriptNotice, setTranscriptNotice] = useState<string | null>(null);
-  const [transcript, setTranscript] = useState<SubtitleSegment[]>([]);
-  const [transcriptVideoUrl, setTranscriptVideoUrl] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiPlan, setAiPlan] = useState<AiEditPlan | null>(null);
   const [modelUsed, setModelUsed] = useState<string>("");
@@ -142,15 +172,23 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     }
   };
 
+  const resetTranscriptState = () => {
+    setTranscriptNotice(null);
+    setTranscript([]);
+    setTranscriptVideoUrl(null);
+    setSuggestedKeywords([]);
+    setSelectedKeywords([]);
+    setDetectedCuts([]);
+    setHookAnalysis(null);
+  };
+
   const handleMainVideoFile = async (file: File) => {
     if (!file.type.startsWith("video/")) {
       setAiError("Please select an MP4, WebM, or MOV video file.");
       return;
     }
     setAiError(null);
-    setTranscriptNotice(null);
-    setTranscript([]);
-    setTranscriptVideoUrl(null);
+    resetTranscriptState();
     const url = URL.createObjectURL(file);
     setVideoUrl(url);
     setVideoFileName(file.name);
@@ -161,17 +199,193 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     setAspectRatio(meta.aspectRatio);
   };
 
-  const handleUseSampleVideo = () => {
+  const extractCaptionsForCurrentVideo = async (
+    targetUrl: string = videoUrl,
+    targetDuration: number = videoDurationSeconds
+  ) => {
+    if (transcriptVideoUrl === targetUrl && transcript.length > 0) {
+      setStep(2);
+      return;
+    }
+
     setAiError(null);
     setTranscriptNotice(null);
-    setTranscript([]);
-    setTranscriptVideoUrl(null);
+    setIsTranscribing(true);
+
+    try {
+      const extracted = await extractAudioWavForAi(targetUrl);
+      if (!extracted || extracted.wavBytes.byteLength === 0) {
+        setTranscriptNotice(
+          "No audio track detected (silent video or unsupported container). You can add captions manually below or skip straight to Step 3."
+        );
+        setTranscriptVideoUrl(targetUrl);
+        setStep(2);
+        return;
+      }
+
+      let transcribeBody: Record<string, unknown>;
+      if (extracted.wavBytes.byteLength > 2_500_000) {
+        const urlRes = await fetch("/api/upload-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fileName: "audio-track.wav",
+            contentType: "audio/wav",
+          }),
+        });
+        const urlData = await urlRes.json();
+        if (!urlRes.ok || !urlData.uploadUrl || (!urlData.readUrl && !urlData.publicUrl)) {
+          throw new Error(urlData.error || "Could not prepare audio upload.");
+        }
+
+        const putRes = await fetch(urlData.uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": "audio/wav" },
+          body: new Blob([extracted.wavBytes.slice().buffer], {
+            type: "audio/wav",
+          }),
+        });
+        if (!putRes.ok) {
+          throw new Error(`Audio upload returned ${putRes.status}`);
+        }
+
+        transcribeBody = {
+          audioUrl: urlData.readUrl || urlData.publicUrl,
+          mimeType: "audio/wav",
+          videoDurationSeconds: targetDuration,
+          videoTopic: videoTopic.trim() || undefined,
+        };
+      } else {
+        transcribeBody = {
+          audioBase64: uint8ArrayToBase64(extracted.wavBytes),
+          mimeType: "audio/wav",
+          videoDurationSeconds: targetDuration,
+          videoTopic: videoTopic.trim() || undefined,
+        };
+      }
+
+      const transRes = await fetch("/api/ai-transcribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(transcribeBody),
+      });
+      const transData = await transRes.json();
+      if (!transRes.ok) {
+        throw new Error(transData.error || "Speech transcription failed.");
+      }
+
+      const segs: SubtitleSegment[] = Array.isArray(transData.segments)
+        ? transData.segments
+        : [];
+      setTranscript(segs);
+      setTranscriptVideoUrl(targetUrl);
+
+      const rawCuts: CutRegion[] = Array.isArray(transData.cuts) ? transData.cuts : [];
+      setDetectedCuts(
+        rawCuts.map((c, idx) => ({
+          ...c,
+          id: `cut-${idx + 1}`,
+          enabled: true,
+        }))
+      );
+
+      if (Array.isArray(transData.suggestedKeywords)) {
+        setSuggestedKeywords(transData.suggestedKeywords);
+      }
+
+      if (segs.length === 0) {
+        setTranscriptNotice(
+          "No clear speech detected — you can add manual captions below or continue to describe your video."
+        );
+      }
+      setStep(2);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to transcribe video.";
+      setTranscriptNotice(
+        `Caption extraction skipped (${msg}) — you can still add notes and continue.`
+      );
+      setStep(2);
+    } finally {
+      setIsTranscribing(false);
+    }
+  };
+
+  const handleUseSampleVideo = () => {
+    resetTranscriptState();
     setVideoUrl("test-video.mp4");
     setVideoFileName("test-video.mp4");
     setHasCustomVideo(true);
     setVideoDurationSeconds(68);
     setAspectRatio("16:9");
-    setStep(2);
+    extractCaptionsForCurrentVideo("test-video.mp4", 68);
+  };
+
+  const toggleCaptionKeyword = (
+    keyword: string,
+    atSeconds: number,
+    captionId?: string,
+    preferredKind: "image" | "video" | "auto" = "image"
+  ) => {
+    const normalized = keyword.trim().toLowerCase();
+    if (!normalized) return;
+
+    const existing = selectedKeywords.find(
+      (k) => k.keyword.toLowerCase() === normalized && Math.abs(k.atSeconds - atSeconds) < 3
+    );
+    if (existing) {
+      setSelectedKeywords((prev) => prev.filter((k) => k.id !== existing.id));
+    } else {
+      setSelectedKeywords((prev) => [
+        ...prev,
+        {
+          id: `kw-${Date.now()}-${prev.length}`,
+          keyword: keyword.trim(),
+          captionId,
+          atSeconds: Number(atSeconds.toFixed(1)),
+          mediaPreference: preferredKind,
+        },
+      ]);
+    }
+  };
+
+  const handleAnalyzeHooks = async () => {
+    setIsAnalyzingHooks(true);
+    setAiError(null);
+    try {
+      const topicPayload =
+        videoTopic.trim() ||
+        transcript
+          .slice(0, 10)
+          .map((t) => t.text)
+          .join(" ");
+      if (!topicPayload) {
+        throw new Error("Add captions or a short topic description first.");
+      }
+
+      const res = await fetch("/api/ai-hooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          speakerName: speakerName.trim() || undefined,
+          speakerRole: speakerRole.trim() || undefined,
+          videoTopic: topicPayload,
+          videoDurationSeconds,
+          transcript,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to analyze hooks.");
+      }
+      setHookAnalysis(data as HookAnalysisResult);
+      if (!openingHookText && data.openingLines?.[0]?.line) {
+        setOpeningHookText(data.openingLines[0].line);
+      }
+    } catch (err: unknown) {
+      setAiError(err instanceof Error ? err.message : "Failed to analyze hooks.");
+    } finally {
+      setIsAnalyzingHooks(false);
+    }
   };
 
   const handlePopupMediaFiles = (files: FileList | null) => {
@@ -200,12 +414,41 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
   const handleRemoveMediaAsset = (id: string) => {
     setMediaAssets((prev) => prev.filter((a) => a.id !== id));
+    setSelectedKeywords((prev) =>
+      prev.map((kw) => (kw.assetId === id ? { ...kw, assetId: undefined } : kw))
+    );
   };
 
   const handleUpdateAssetNote = (id: string, note: string) => {
     setMediaAssets((prev) =>
       prev.map((a) => (a.id === id ? { ...a, userNote: note } : a))
     );
+  };
+
+  const generateSingleVisualAsset = async (
+    promptText: string,
+    userNote?: string
+  ): Promise<MediaPopupAsset | null> => {
+    const res = await fetch("/api/ai-generate-visual", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: promptText,
+        aspectRatio,
+        videoTopic: videoTopic.trim() || undefined,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || "Failed to create AI visual.");
+    }
+    if (data.notice) {
+      setAiVisualNotice(data.notice);
+    }
+    return {
+      ...(data.asset as MediaPopupAsset),
+      userNote: userNote || promptText,
+    };
   };
 
   const handleGenerateAiVisual = async () => {
@@ -215,24 +458,10 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     setAiVisualNotice(null);
 
     try {
-      const res = await fetch("/api/ai-generate-visual", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: aiVisualPrompt.trim(),
-          aspectRatio,
-          videoTopic: videoTopic.trim() || undefined,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to create AI visual.");
-      }
-
-      setMediaAssets((prev) => [...prev, data.asset]);
-      setAiVisualPrompt("");
-      if (data.notice) {
-        setAiVisualNotice(data.notice);
+      const created = await generateSingleVisualAsset(aiVisualPrompt.trim());
+      if (created) {
+        setMediaAssets((prev) => [...prev, created]);
+        setAiVisualPrompt("");
       }
     } catch (err: unknown) {
       setAiError(err instanceof Error ? err.message : "Failed to create AI visual.");
@@ -241,25 +470,80 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     }
   };
 
-  const buildAssetSrcMap = () => {
-    const map: Record<string, string> = {};
-    mediaAssets.forEach((a) => {
-      map[a.id] = a.src;
-    });
-    return map;
+  const generateVisualsForUnmatchedKeywords = async (
+    currentKeywords: KeywordPopupRequest[],
+    currentAssets: MediaPopupAsset[],
+    maxToGenerate = 4
+  ): Promise<{
+    updatedKeywords: KeywordPopupRequest[];
+    updatedAssets: MediaPopupAsset[];
+  }> => {
+    const unmatched = currentKeywords
+      .filter((kw) => !kw.assetId && kw.mediaPreference !== "video")
+      .slice(0, maxToGenerate);
+
+    if (unmatched.length === 0) {
+      return { updatedKeywords: currentKeywords, updatedAssets: currentAssets };
+    }
+
+    const nextAssets = [...currentAssets];
+    const nextKeywords = [...currentKeywords];
+
+    for (const kw of unmatched) {
+      try {
+        const promptText = `Clean, modern visual graphic / illustration for "${kw.keyword}"`;
+        const noteText = `Show at ${kw.atSeconds}s for keyword "${kw.keyword}"`;
+        const created = await generateSingleVisualAsset(promptText, noteText);
+        if (created) {
+          nextAssets.push(created);
+          const idx = nextKeywords.findIndex((item) => item.id === kw.id);
+          if (idx >= 0) {
+            nextKeywords[idx] = { ...nextKeywords[idx], assetId: created.id };
+          }
+        }
+      } catch {
+        // Continue with remaining keywords if one visual generation fails
+      }
+    }
+
+    return { updatedKeywords: nextKeywords, updatedAssets: nextAssets };
+  };
+
+  const handleGenerateSelectedKeywordVisuals = async () => {
+    setIsGeneratingKeywordVisuals(true);
+    setAiError(null);
+    setAiVisualNotice(null);
+    try {
+      const { updatedKeywords, updatedAssets } =
+        await generateVisualsForUnmatchedKeywords(selectedKeywords, mediaAssets, 5);
+      setSelectedKeywords(updatedKeywords);
+      setMediaAssets(updatedAssets);
+    } catch (err: unknown) {
+      setAiError(
+        err instanceof Error ? err.message : "Failed to generate keyword visuals."
+      );
+    } finally {
+      setIsGeneratingKeywordVisuals(false);
+    }
   };
 
   const handleRunAiEdit = async (revision?: string) => {
-    if (!speakerName.trim() || !speakerRole.trim() || !videoTopic.trim()) {
-      setAiError("Please fill in your name, what you do, and what the video is about.");
+    const resolvedTopic =
+      videoTopic.trim() ||
+      transcript
+        .slice(0, 10)
+        .map((t) => t.text)
+        .join(" ");
+
+    if (!speakerName.trim() || !speakerRole.trim() || !resolvedTopic) {
+      setAiError(
+        "Please fill in your name, what you do, and what the video is about."
+      );
       return;
     }
 
     saveCreatorProfile(speakerName, speakerRole);
     setAiError(null);
-    if (!revision) {
-      setTranscriptNotice(null);
-    }
     if (revision) {
       setIsRevising(true);
     } else {
@@ -267,99 +551,54 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     }
 
     try {
-      let activeTranscript: SubtitleSegment[] =
-        revision && aiPlan?.subtitles && aiPlan.subtitles.length > 0
-          ? aiPlan.subtitles
-          : transcriptVideoUrl === videoUrl
-            ? transcript
-            : [];
+      let workingAssets = mediaAssets;
+      let workingKeywords = selectedKeywords;
 
-      if (!revision && transcriptVideoUrl !== videoUrl) {
-        setProcessingPhase("1/2 Listening & transcribing speech into subtitles...");
-        try {
-          const extracted = await extractAudioWavForAi(videoUrl);
-          if (extracted && extracted.wavBytes.byteLength > 0) {
-            let transcribeBody: Record<string, unknown>;
-
-            if (extracted.wavBytes.byteLength > 2_500_000) {
-              const urlRes = await fetch("/api/upload-url", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  fileName: "audio-track.wav",
-                  contentType: "audio/wav",
-                }),
-              });
-              const urlData = await urlRes.json();
-              if (!urlRes.ok || !urlData.uploadUrl || (!urlData.readUrl && !urlData.publicUrl)) {
-                throw new Error(urlData.error || "Could not prepare audio upload.");
-              }
-
-              const putRes = await fetch(urlData.uploadUrl, {
-                method: "PUT",
-                headers: { "Content-Type": "audio/wav" },
-                body: new Blob([extracted.wavBytes.slice().buffer], {
-                  type: "audio/wav",
-                }),
-              });
-              if (!putRes.ok) {
-                throw new Error(`Audio upload returned ${putRes.status}`);
-              }
-
-              transcribeBody = {
-                audioUrl: urlData.readUrl || urlData.publicUrl,
-                mimeType: "audio/wav",
-                videoDurationSeconds,
-                videoTopic: videoTopic.trim(),
-              };
-            } else {
-              transcribeBody = {
-                audioBase64: uint8ArrayToBase64(extracted.wavBytes),
-                mimeType: "audio/wav",
-                videoDurationSeconds,
-                videoTopic: videoTopic.trim(),
-              };
-            }
-
-            const transRes = await fetch("/api/ai-transcribe", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(transcribeBody),
-            });
-            const transData = await transRes.json();
-            if (transRes.ok && Array.isArray(transData.segments)) {
-              activeTranscript = transData.segments;
-              setTranscript(activeTranscript);
-              setTranscriptVideoUrl(videoUrl);
-              if (activeTranscript.length === 0) {
-                setTranscriptNotice(
-                  "No clear speech detected — AI planned edits from your topic notes."
-                );
-              }
-            } else {
-              setTranscriptNotice(
-                `Speech transcription skipped (${transData.error || "unavailable"}) — AI planned edits from your topic notes.`
-              );
-            }
-          } else {
-            setTranscriptNotice(
-              "Silent or unsupported audio track — AI planned edits from your topic notes."
-            );
-          }
-        } catch (transErr: unknown) {
-          const msg =
-            transErr instanceof Error ? transErr.message : "transcription error";
-          setTranscriptNotice(
-            `Speech transcription skipped (${msg}) — AI planned edits from your topic notes.`
+      if (!revision && autoGenerateKeywordImages) {
+        const unmatchedCount = workingKeywords.filter(
+          (kw) => !kw.assetId && kw.mediaPreference !== "video"
+        ).length;
+        if (unmatchedCount > 0) {
+          setProcessingPhase(
+            `1/2 Creating AI visuals for ${Math.min(unmatchedCount, 3)} caption keyword(s)...`
           );
+          const resGen = await generateVisualsForUnmatchedKeywords(
+            workingKeywords,
+            workingAssets,
+            3
+          );
+          workingKeywords = resGen.updatedKeywords;
+          workingAssets = resGen.updatedAssets;
+          setSelectedKeywords(workingKeywords);
+          setMediaAssets(workingAssets);
         }
       }
 
       setProcessingPhase(
         revision
           ? "Updating edits with Gemini AI..."
-          : "2/2 AI editing pop-ups & diagrams from subtitles..."
+          : "2/2 AI building zooms, hooks, pop-ups & captions..."
       );
+
+      const assetSrcMap: Record<string, string> = {};
+      workingAssets.forEach((a) => {
+        assetSrcMap[a.id] = a.src;
+      });
+
+      const activeTranscript =
+        revision && aiPlan?.subtitles && aiPlan.subtitles.length > 0
+          ? aiPlan.subtitles
+          : transcript;
+
+      const enabledCuts = detectedCuts
+        .filter((c) => c.enabled)
+        .map((c) => ({
+          startSeconds: c.startSeconds,
+          endSeconds: c.endSeconds,
+          startFrame: c.startFrame,
+          endFrame: c.endFrame,
+          reason: c.reason,
+        }));
 
       const res = await fetch("/api/ai-edit", {
         method: "POST",
@@ -367,21 +606,27 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         body: JSON.stringify({
           speakerName: speakerName.trim(),
           speakerRole: speakerRole.trim(),
-          videoTopic: videoTopic.trim(),
+          videoTopic: resolvedTopic,
           videoTitle: videoTitle.trim() || undefined,
+          openingHookText: openingHookText.trim() || undefined,
           videoDurationSeconds,
           aspectRatio,
-          mediaAssets: mediaAssets.map((a) => ({
+          mediaAssets: workingAssets.map((a) => ({
             id: a.id,
             kind: a.kind,
             fileName: a.fileName,
             userNote: a.userNote,
           })),
+          selectedKeywords: workingKeywords,
           additionalPopupNotes: additionalPopupNotes.trim() || undefined,
-          assetSrcMap: buildAssetSrcMap(),
+          assetSrcMap,
           revisionInstruction: revision,
           previousPlan: revision ? aiPlan : undefined,
           transcript: activeTranscript.length > 0 ? activeTranscript : undefined,
+          detectedCuts: enabledCuts,
+          trimSilenceAndFillers: trimSilenceAndFillers && enabledCuts.length > 0,
+          enableAutoZoom,
+          enableRetentionHooks,
         }),
       });
 
@@ -390,7 +635,13 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         throw new Error(data.error || "AI editing failed.");
       }
 
-      setAiPlan(data.plan);
+      const finalPlan: AiEditPlan = {
+        ...(data.plan as AiEditPlan),
+        subtitlesEnabled:
+          includeSubtitles && ((data.plan as AiEditPlan).subtitles?.length || 0) > 0,
+      };
+
+      setAiPlan(finalPlan);
       setModelUsed(data.modelUsed || "Gemini AI");
       setRevisionPrompt("");
       setStage("review");
@@ -449,6 +700,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       speakerTitle: aiPlan.lowerThird.role,
       customKeywordCues: aiPlan.keywordCues,
       playbackRate: aiPlan.playbackRate ?? 1.0,
+      trimSilenceAndFillers: Boolean(aiPlan.trimSilenceAndFillers),
       aiEditPlan: aiPlan,
       aspectRatio: aiPlan.aspectRatio,
     };
@@ -464,9 +716,12 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         speakerName: aiPlan.lowerThird.name,
         speakerTitle: aiPlan.lowerThird.role,
         episodeTitle: aiPlan.episodeTitle,
-        durationMinutes: Math.min(5, Math.max(1, Math.round(aiPlan.videoDurationSeconds / 60))) as 1 | 2 | 3 | 4 | 5,
+        durationMinutes: Math.min(
+          5,
+          Math.max(1, Math.round(aiPlan.videoDurationSeconds / 60))
+        ) as 1 | 2 | 3 | 4 | 5,
         playbackRate: aiPlan.playbackRate ?? 1.0,
-        trimSilenceAndFillers: false,
+        trimSilenceAndFillers: Boolean(aiPlan.trimSilenceAndFillers),
         keywordCues: aiPlan.keywordCues,
       },
       aiEditPlan: aiPlan,
@@ -475,7 +730,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   };
 
   // ============================================================================
-  // STAGE 2: REVIEW & EXPORT VIEW
+  // STAGE 2: REVIEW & PUBLIC EXPORT VIEW
   // ============================================================================
   if (stage === "review" && aiPlan) {
     const containerClass =
@@ -495,7 +750,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               onClick={() => setStage("setup")}
               className="rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition-colors cursor-pointer"
             >
-              ← Edit Answers
+              ← Edit Captions / Setup
             </button>
             <div>
               <h2 className="text-sm font-bold text-white">{aiPlan.episodeTitle}</h2>
@@ -549,7 +804,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
             </div>
 
             <p className="mt-3 text-xs text-slate-400 text-center">
-              Press play to review your AI-edited video. Click any edit moment on the right to jump right to it.
+              Press play to review your AI-edited video. Toggle or click any timestamp on the right to jump straight to it.
             </p>
           </div>
 
@@ -569,7 +824,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
             {/* Editable Timeline Moments */}
             <div className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4 space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Edits & Pop-Ups Included
+                Edits, Zooms, Hooks &amp; Pop-Ups
               </h3>
 
               <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
@@ -632,7 +887,95 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                   </div>
                 </div>
 
-                {/* Uploaded Pictures & Video Popups */}
+                {/* Smart Auto-Zoom Cues */}
+                {(aiPlan.zoomCues?.length || 0) > 0 && (
+                  <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs">
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={(aiPlan.zoomCues?.length || 0) > 0}
+                        onChange={() =>
+                          setAiPlan({
+                            ...aiPlan,
+                            zoomCues: [],
+                          })
+                        }
+                        className="accent-blue-500"
+                      />
+                      <div>
+                        <p className="font-semibold text-white">
+                          🔍 Smart Auto-Zoom ({aiPlan.zoomCues?.length} camera punch-ins)
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          Smooth emphasis zooms synced to speech
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Retention Hooks */}
+                {(aiPlan.retentionHooks || []).map((hook) => (
+                  <div
+                    key={hook.id}
+                    onClick={() => handleSeekSeconds(hook.atSeconds)}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs hover:border-amber-500/40 cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-amber-200 truncate">
+                        🪝 {hook.kind === "opening-hook" ? "Opening Hook" : "Re-Hook"}: {hook.headline}
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        At {formatClock(hook.atSeconds)} ({hook.durationSeconds}s)
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setAiPlan({
+                          ...aiPlan,
+                          retentionHooks: (aiPlan.retentionHooks || []).filter(
+                            (h) => h.id !== hook.id
+                          ),
+                        });
+                      }}
+                      className="text-slate-500 hover:text-rose-400 px-1.5 cursor-pointer"
+                      title="Remove hook"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+
+                {/* Filler/Silence Cuts summary */}
+                {(aiPlan.cuts?.length || 0) > 0 && (
+                  <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs">
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(aiPlan.trimSilenceAndFillers)}
+                        onChange={() =>
+                          setAiPlan({
+                            ...aiPlan,
+                            trimSilenceAndFillers: !aiPlan.trimSilenceAndFillers,
+                          })
+                        }
+                        className="accent-blue-500"
+                      />
+                      <div>
+                        <p className="font-semibold text-white">
+                          ✂️ Silence &amp; Filler Cuts ({aiPlan.cuts?.length} removed)
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          Alternating 1.06x multi-cam punch-ins
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Uploaded / Generated Picture & Video Popups */}
                 {aiPlan.mediaPopups.map((popup) => (
                   <div
                     key={popup.id}
@@ -647,16 +990,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                         onChange={() => handleTogglePopupEnabled(popup.id)}
                         className="accent-blue-500 shrink-0"
                       />
-                      <div className="h-9 w-12 rounded-md overflow-hidden bg-slate-800 shrink-0 border border-slate-700">
-                        {popup.kind === "video" ? (
-                          <video src={popup.src} muted className="h-full w-full object-cover" />
-                        ) : (
-                        <img src={popup.src} alt={popup.fileName} className="h-full w-full object-cover" />
-                        )}
-                      </div>
                       <div className="min-w-0">
                         <p className="font-semibold text-white truncate">
-                          {popup.kind === "video" ? "🎞️" : "🖼️"} {popup.caption || popup.fileName}
+                          {popup.kind === "video" ? "🎥" : "🖼️"} {popup.caption || popup.fileName}
                         </p>
                         <p className="text-[10px] text-slate-400">
                           {popup.layout} • {popup.durationSeconds}s
@@ -668,16 +1004,17 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                       className="flex items-center gap-1 shrink-0"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <span className="text-[10px] text-slate-500">At</span>
+                      <span className="text-[10px] text-slate-500">@</span>
                       <input
                         type="number"
                         min={0}
                         max={Math.max(1, aiPlan.videoDurationSeconds - 1)}
+                        step={0.5}
                         value={popup.atSeconds}
                         onChange={(e) =>
-                          handleUpdatePopupTime(popup.id, parseFloat(e.target.value) || 0)
+                          handleUpdatePopupTime(popup.id, Number(e.target.value))
                         }
-                        className="w-12 rounded-lg border border-slate-700 bg-slate-900 px-1.5 py-1 text-center text-[11px] text-white"
+                        className="w-12 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-center text-[11px] text-white"
                       />
                       <span className="text-[10px] text-slate-500">s</span>
                     </div>
@@ -687,15 +1024,15 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                 {/* Keyword Callouts */}
                 {aiPlan.keywordCues.map((cue, idx) => (
                   <div
-                    key={cue.id || idx}
+                    key={`${cue.keyword}-${idx}`}
                     onClick={() => handleSeekSeconds(cue.atSeconds || 0)}
                     className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs hover:border-blue-500/40 cursor-pointer"
                   >
-                    <div className="flex items-center gap-2">
-                      <span>{cue.customIcon || "✨"}</span>
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-sm">{cue.customIcon || "✨"}</span>
                       <div>
                         <p className="font-semibold text-white">
-                          Callout: {cue.customLabel || cue.keyword}
+                          Pop-up: {cue.customLabel || cue.keyword}
                         </p>
                         <p className="text-[10px] text-slate-400">
                           At {formatClock(cue.atSeconds || 0)}
@@ -773,7 +1110,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                         className="accent-blue-500"
                       />
                       <div>
-                        <p className="font-semibold text-white">💻 Terminal Clip: {aiPlan.terminal.heading || aiPlan.terminal.title}</p>
+                        <p className="font-semibold text-white">
+                          💻 Terminal Clip: {aiPlan.terminal.heading || aiPlan.terminal.title}
+                        </p>
                         <p className="text-[10px] text-slate-400">
                           At {formatClock(aiPlan.terminal.atSeconds)} ({aiPlan.terminal.durationSeconds}s)
                         </p>
@@ -847,13 +1186,13 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               <div className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    💬 Spoken Subtitles
+                    💬 Final Subtitles
                   </h3>
                   <span className="text-[10px] text-slate-500">
                     Click time to seek • Edit text inline
                   </span>
                 </div>
-                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
                   {aiPlan.subtitles.map((seg) => (
                     <div
                       key={seg.id}
@@ -905,7 +1244,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                   type="text"
                   value={revisionPrompt}
                   onChange={(e) => setRevisionPrompt(e.target.value)}
-                  placeholder="e.g. Move the first image to 15s, or make callouts shorter"
+                  placeholder="e.g. Zoom closer at 15s, or move the re-hook earlier"
                   className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                 />
                 <button
@@ -924,34 +1263,40 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   }
 
   // ============================================================================
-  // STAGE 1: SIMPLE 4-STEP GUIDED AI QUESTIONNAIRE
+  // STAGE 1: CAPTION-FIRST 4-STEP GUIDED AI STUDIO
   // ============================================================================
   const canProceedStep1 = hasCustomVideo || Boolean(videoUrl);
-  const canProceedStep2 = Boolean(speakerName.trim() && speakerRole.trim());
-  const canProceedStep3 = Boolean(videoTopic.trim());
+  const canProceedStep3 = Boolean(
+    speakerName.trim() &&
+      speakerRole.trim() &&
+      (videoTopic.trim() || transcript.length > 0)
+  );
+  const unmatchedImageKeywords = selectedKeywords.filter(
+    (k) => !k.assetId && k.mediaPreference !== "video"
+  );
 
   return (
-    <div className="mx-auto w-full max-w-3xl py-4 space-y-6">
+    <div className="mx-auto w-full max-w-4xl py-4 space-y-6">
       {/* Intro Heading */}
       <div className="text-center space-y-1.5">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-[11px] font-semibold text-blue-300">
-          ✨ Powered by Gemini AI
+          ✨ Caption-First AI Video Editor
         </span>
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
           Let&apos;s Edit Your Video
         </h1>
         <p className="text-xs sm:text-sm text-slate-400">
-          Answer 4 quick questions and AI will put your titles, pop-ups, and visuals together for review.
+          Upload your video, edit captions &amp; pick keywords to pop up, then let Gemini add hooks, zooms, B-roll, and motion graphics.
         </p>
       </div>
 
       {/* Stepper */}
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {[
           { num: 1, label: "1. Video" },
-          { num: 2, label: "2. About You" },
-          { num: 3, label: "3. Topic" },
-          { num: 4, label: "4. Pop-Ups" },
+          { num: 2, label: "2. Captions & Keywords" },
+          { num: 3, label: "3. About & Hooks" },
+          { num: 4, label: "4. Pop-Ups & Edits" },
         ].map((item) => {
           const active = step === item.num;
           const done = step > item.num;
@@ -987,7 +1332,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
             <div>
               <h2 className="text-lg font-bold text-white">1. Upload the video you want to edit</h2>
               <p className="text-xs text-slate-400 mt-1">
-                Pick a video from your computer. We&apos;ll detect its length and format automatically.
+                We&apos;ll extract your spoken captions, detect filler pauses, and suggest visual pop-up moments right in the next step.
               </p>
             </div>
 
@@ -1044,19 +1389,27 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <button
                 type="button"
+                disabled={isTranscribing}
                 onClick={handleUseSampleVideo}
-                className="text-xs font-medium text-blue-400 hover:text-blue-300 underline underline-offset-4 cursor-pointer"
+                className="text-xs font-medium text-blue-400 hover:text-blue-300 underline underline-offset-4 cursor-pointer disabled:opacity-40"
               >
                 Or try with built-in sample video
               </button>
 
               <button
                 type="button"
-                disabled={!canProceedStep1}
-                onClick={() => setStep(2)}
-                className="rounded-xl bg-blue-600 px-6 py-2.5 text-xs font-bold text-white hover:bg-blue-500 disabled:opacity-40 cursor-pointer"
+                disabled={!canProceedStep1 || isTranscribing}
+                onClick={() => extractCaptionsForCurrentVideo()}
+                className="flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-xs font-bold text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
               >
-                Next →
+                {isTranscribing ? (
+                  <>
+                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    <span>Listening &amp; extracting captions...</span>
+                  </>
+                ) : (
+                  <span>Next: Extract Captions →</span>
+                )}
               </button>
             </div>
           </div>
@@ -1064,40 +1417,326 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
         {step === 2 && (
           <div className="space-y-5">
-            <div>
-              <h2 className="text-lg font-bold text-white">2. What is your name & what do you do?</h2>
-              <p className="text-xs text-slate-400 mt-1">
-                AI will use this for your on-screen speaker badge and outro.
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-white">
+                  2. Edit Captions &amp; Pick Keywords for Pop-Ups
+                </h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  Fix any word below, then <strong className="text-blue-300">click any word</strong> inside your captions to turn it into an image, video, or animated pop-up!
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isTranscribing}
+                onClick={() => {
+                  setTranscriptVideoUrl(null);
+                  extractCaptionsForCurrentVideo();
+                }}
+                className="rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
+              >
+                {isTranscribing ? "Transcribing..." : "↻ Re-extract Audio"}
+              </button>
             </div>
 
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Your Name
-                </label>
-                <input
-                  type="text"
-                  value={speakerName}
-                  onChange={(e) => setSpeakerName(e.target.value)}
-                  placeholder="e.g. Folarin Favour"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
-                />
+            {transcriptNotice && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+                ℹ️ {transcriptNotice}
+              </div>
+            )}
+
+            {/* AI Suggested Visual Keywords */}
+            {suggestedKeywords.length > 0 && (
+              <div className="rounded-2xl border border-indigo-500/25 bg-indigo-950/20 p-3.5 space-y-2">
+                <p className="text-[11px] font-bold text-indigo-200">
+                  ✨ AI Suggested Keywords to Pop Up (click to select):
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {suggestedKeywords.map((sk, idx) => {
+                    const isPicked = selectedKeywords.some(
+                      (k) => k.keyword.toLowerCase() === sk.keyword.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={`${sk.keyword}-${idx}`}
+                        type="button"
+                        onClick={() =>
+                          toggleCaptionKeyword(
+                            sk.keyword,
+                            sk.atSeconds,
+                            undefined,
+                            sk.mediaPreference
+                          )
+                        }
+                        className={`rounded-full px-3 py-1 text-[11px] font-semibold border transition-all cursor-pointer ${
+                          isPicked
+                            ? "border-blue-400 bg-blue-600 text-white"
+                            : "border-indigo-500/30 bg-slate-900/80 text-indigo-200 hover:border-blue-400"
+                        }`}
+                      >
+                        {isPicked ? "✓ " : "+ "}
+                        {sk.keyword} ({formatClock(sk.atSeconds)})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Editable Captions + Clickable Word Picker */}
+            <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+              {transcript.length === 0 ? (
+                <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5 text-center space-y-2">
+                  <p className="text-xs text-slate-400">
+                    No captions extracted yet for this video.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTranscript([
+                        {
+                          id: `sub-${Date.now()}`,
+                          startSeconds: 1,
+                          endSeconds: Math.min(4, videoDurationSeconds),
+                          text: "Intro talking point",
+                        },
+                      ])
+                    }
+                    className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-blue-300 hover:bg-slate-700 cursor-pointer"
+                  >
+                    + Add Caption Line Manually
+                  </button>
+                </div>
+              ) : (
+                transcript.map((seg) => {
+                  const words = extractWordsFromCaption(seg.text);
+                  return (
+                    <div
+                      key={seg.id}
+                      className="rounded-xl border border-slate-800 bg-slate-950/75 p-3 space-y-2"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="shrink-0 rounded bg-blue-500/15 px-2 py-0.5 text-[10px] font-mono font-bold text-blue-300">
+                          {formatClock(seg.startSeconds)} – {formatClock(seg.endSeconds)}
+                        </span>
+                        <input
+                          type="text"
+                          value={seg.text}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setTranscript((prev) =>
+                              prev.map((s) =>
+                                s.id === seg.id ? { ...s, text: val } : s
+                              )
+                            );
+                          }}
+                          className="flex-1 rounded-lg border border-slate-800 bg-slate-900/90 px-2.5 py-1 text-xs text-white focus:border-blue-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTranscript((prev) => prev.filter((s) => s.id !== seg.id))
+                          }
+                          className="text-slate-500 hover:text-rose-400 px-1 text-xs cursor-pointer"
+                          title="Delete caption line"
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      {words.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pl-1">
+                          <span className="text-[10px] text-slate-500 mr-1">
+                            Pick keyword:
+                          </span>
+                          {words.map((word, wIdx) => {
+                            const picked = selectedKeywords.some(
+                              (k) =>
+                                k.keyword.toLowerCase() === word.toLowerCase() &&
+                                Math.abs(k.atSeconds - seg.startSeconds) < 3
+                            );
+                            return (
+                              <button
+                                key={`${seg.id}-${word}-${wIdx}`}
+                                type="button"
+                                onClick={() =>
+                                  toggleCaptionKeyword(word, seg.startSeconds, seg.id)
+                                }
+                                className={`rounded-md px-2 py-0.5 text-[11px] transition-all cursor-pointer border ${
+                                  picked
+                                    ? "border-amber-400 bg-amber-500/20 text-amber-200 font-bold"
+                                    : "border-slate-800 bg-slate-900 text-slate-300 hover:border-blue-500/50 hover:text-white"
+                                }`}
+                              >
+                                {picked ? "★ " : ""}
+                                {word}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Custom Phrase Picker + Selected Keywords Tray */}
+            <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white">
+                  🎯 Selected Keywords for Pop-Ups ({selectedKeywords.length})
+                </span>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={customKeywordInput}
+                    onChange={(e) => setCustomKeywordInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && customKeywordInput.trim()) {
+                        e.preventDefault();
+                        const kw = customKeywordInput.trim();
+                        const matchingSeg = transcript.find((t) =>
+                          t.text.toLowerCase().includes(kw.toLowerCase())
+                        );
+                        toggleCaptionKeyword(
+                          kw,
+                          matchingSeg ? matchingSeg.startSeconds : 5,
+                          matchingSeg?.id
+                        );
+                        setCustomKeywordInput("");
+                      }
+                    }}
+                    placeholder="Add phrase (e.g. 'S3 Glacier')"
+                    className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!customKeywordInput.trim()) return;
+                      const kw = customKeywordInput.trim();
+                      const matchingSeg = transcript.find((t) =>
+                        t.text.toLowerCase().includes(kw.toLowerCase())
+                      );
+                      toggleCaptionKeyword(
+                        kw,
+                        matchingSeg ? matchingSeg.startSeconds : 5,
+                        matchingSeg?.id
+                      );
+                      setCustomKeywordInput("");
+                    }}
+                    className="rounded-lg bg-slate-800 px-3 py-1 text-xs font-semibold text-blue-300 hover:bg-slate-700 cursor-pointer"
+                  >
+                    + Add
+                  </button>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  What do you do?
-                </label>
-                <input
-                  type="text"
-                  value={speakerRole}
-                  onChange={(e) => setSpeakerRole(e.target.value)}
-                  placeholder="e.g. Cloud Solutions Architect, Software Developer, Product Creator..."
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
-                />
-              </div>
+              {selectedKeywords.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {selectedKeywords.map((kw) => (
+                    <div
+                      key={kw.id}
+                      className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-100"
+                    >
+                      <span className="font-semibold">{kw.keyword}</span>
+                      <span className="text-[10px] text-amber-300/80">
+                        @{formatClock(kw.atSeconds)}
+                      </span>
+                      <select
+                        value={kw.mediaPreference}
+                        onChange={(e) => {
+                          const val = e.target.value as "image" | "video" | "auto";
+                          setSelectedKeywords((prev) =>
+                            prev.map((item) =>
+                              item.id === kw.id ? { ...item, mediaPreference: val } : item
+                            )
+                          );
+                        }}
+                        className="rounded bg-slate-900/90 border border-slate-700 px-1.5 py-0.5 text-[10px] text-white"
+                      >
+                        <option value="image">🖼️ Image</option>
+                        <option value="video">🎬 Video Pop-Up</option>
+                        <option value="auto">✨ Auto Graphic</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedKeywords((prev) => prev.filter((item) => item.id !== kw.id))
+                        }
+                        className="text-amber-300/70 hover:text-rose-400 cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500">
+                  Click any words in the captions above to pick what should turn into an on-screen picture, B-roll clip, or kinetic graphic.
+                </p>
+              )}
             </div>
+
+            {/* Subtitle & Silence/Filler Controls */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeSubtitles}
+                  onChange={(e) => setIncludeSubtitles(e.target.checked)}
+                  className="mt-0.5 accent-blue-500"
+                />
+                <div>
+                  <p className="font-semibold text-white">💬 Burned-In Captions (CC)</p>
+                  <p className="text-[10px] text-slate-400">
+                    Render your edited captions cleanly in the final MP4
+                  </p>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={trimSilenceAndFillers}
+                  onChange={(e) => setTrimSilenceAndFillers(e.target.checked)}
+                  className="mt-0.5 accent-blue-500"
+                />
+                <div>
+                  <p className="font-semibold text-white">
+                    ✂️ Cut Fillers &amp; Dead Silence ({detectedCuts.filter((c) => c.enabled).length} detected)
+                  </p>
+                  <p className="text-[10px] text-slate-400">
+                    Trims pauses &amp; &ldquo;um/uh&rdquo; with 1.06x punch-ins
+                  </p>
+                </div>
+              </label>
+            </div>
+
+            {detectedCuts.length > 0 && trimSilenceAndFillers && (
+              <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 p-2.5">
+                {detectedCuts.map((cut) => (
+                  <button
+                    key={cut.id}
+                    type="button"
+                    onClick={() =>
+                      setDetectedCuts((prev) =>
+                        prev.map((c) =>
+                          c.id === cut.id ? { ...c, enabled: !c.enabled } : c
+                        )
+                      )
+                    }
+                    className={`rounded-md px-2 py-0.5 text-[10px] border cursor-pointer ${
+                      cut.enabled
+                        ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
+                        : "border-slate-800 bg-slate-900 text-slate-500 line-through"
+                    }`}
+                  >
+                    {cut.reason || "cut"} ({formatClock(cut.startSeconds ?? 0)})
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="flex items-center justify-between pt-2">
               <button
@@ -1109,11 +1748,10 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               </button>
               <button
                 type="button"
-                disabled={!canProceedStep2}
                 onClick={() => setStep(3)}
-                className="rounded-xl bg-blue-600 px-6 py-2.5 text-xs font-bold text-white hover:bg-blue-500 disabled:opacity-40 cursor-pointer"
+                className="rounded-xl bg-blue-600 px-6 py-2.5 text-xs font-bold text-white hover:bg-blue-500 cursor-pointer"
               >
-                Next →
+                Next: Info &amp; Hooks →
               </button>
             </div>
           </div>
@@ -1122,38 +1760,170 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         {step === 3 && (
           <div className="space-y-5">
             <div>
-              <h2 className="text-lg font-bold text-white">3. What is this video all about?</h2>
+              <h2 className="text-lg font-bold text-white">
+                3. Your Details, Topic &amp; Retention Hooks
+              </h2>
               <p className="text-xs text-slate-400 mt-1">
-                Explain in plain words what you talk about or show in the video so AI knows what titles and callouts to add.
+                Tell us who you are and generate viral opening lines + mid-video re-hooks analyzed straight from your edited captions.
               </p>
             </div>
 
-            <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Video Description / Topic
+                  Your Name
                 </label>
-                <textarea
-                  rows={4}
-                  value={videoTopic}
-                  onChange={(e) => setVideoTopic(e.target.value)}
-                  placeholder="Example: In this video I explain how we cut AWS S3 storage costs by 70% using S3 Glacier lifecycle rules, and walk through the IAM permissions needed."
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                <input
+                  type="text"
+                  value={speakerName}
+                  onChange={(e) => setSpeakerName(e.target.value)}
+                  placeholder="e.g. Folarin Favour"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Video Title <span className="text-slate-500 font-normal">(optional — leave blank for AI to write one)</span>
+                  What do you do?
+                </label>
+                <input
+                  type="text"
+                  value={speakerRole}
+                  onChange={(e) => setSpeakerRole(e.target.value)}
+                  placeholder="e.g. Cloud Solutions Architect"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                What is this video all about?
+              </label>
+              <textarea
+                rows={3}
+                value={videoTopic}
+                onChange={(e) => setVideoTopic(e.target.value)}
+                placeholder="Example: Explaining AWS IAM and how S3 Glacier lifecycle rules save up to 70% on storage."
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Video Title <span className="text-slate-500 font-normal">(optional)</span>
                 </label>
                 <input
                   type="text"
                   value={videoTitle}
                   onChange={(e) => setVideoTitle(e.target.value)}
-                  placeholder="e.g. How to Cut Cloud Storage Costs"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                  placeholder="Leave blank for AI title"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Opening Hook Overlay <span className="text-slate-500 font-normal">(optional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={openingHookText}
+                  onChange={(e) => setOpeningHookText(e.target.value)}
+                  placeholder="Pick an AI hook below or write one"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* AI Retention Coach */}
+            <div className="rounded-2xl border border-amber-500/25 bg-amber-950/15 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold text-amber-200">
+                    🪝 AI High-Retention Hook &amp; Edit Coach
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Analyzes your final captions to craft opening lines, mid-video re-hooks &amp; creative edit ideas
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={isAnalyzingHooks}
+                  onClick={handleAnalyzeHooks}
+                  className="rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                  {isAnalyzingHooks ? "Analyzing Captions..." : "✨ Generate Hooks & Ideas"}
+                </button>
+              </div>
+
+              {hookAnalysis && (
+                <div className="space-y-3 pt-1">
+                  {hookAnalysis.openingLines.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold text-slate-300">
+                        Choose an Opening Hook Line:
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {hookAnalysis.openingLines.map((opt, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setOpeningHookText(opt.line)}
+                            className={`text-left rounded-xl border p-2.5 text-xs transition-all cursor-pointer ${
+                              openingHookText === opt.line
+                                ? "border-amber-400 bg-amber-500/15 text-white"
+                                : "border-slate-800 bg-slate-950/70 text-slate-300 hover:border-amber-500/40"
+                            }`}
+                          >
+                            <span className="block text-[10px] font-bold uppercase text-amber-400 mb-0.5">
+                              {opt.style}
+                            </span>
+                            {opt.line}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {hookAnalysis.crazyEditIdeas.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold text-slate-300">
+                        AI Visual / Crazy Edit Suggestions (click to include):
+                      </p>
+                      <div className="space-y-1.5">
+                        {hookAnalysis.crazyEditIdeas.map((idea, idx) => (
+                          <div
+                            key={idx}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs"
+                          >
+                            <div>
+                              <p className="font-semibold text-blue-300">
+                                {idea.title} (@{formatClock(idea.atSeconds)})
+                              </p>
+                              <p className="text-[11px] text-slate-400">{idea.description}</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAdditionalPopupNotes((prev) =>
+                                  prev
+                                    ? `${prev}; ${idea.title} at ${idea.atSeconds}s: ${idea.description}`
+                                    : `${idea.title} at ${idea.atSeconds}s: ${idea.description}`
+                                )
+                              }
+                              className="shrink-0 rounded-lg bg-blue-600/20 border border-blue-500/40 px-2.5 py-1 text-[11px] font-semibold text-blue-300 hover:bg-blue-600/35 cursor-pointer"
+                            >
+                              + Apply
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-between pt-2">
@@ -1170,7 +1940,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                 onClick={() => setStep(4)}
                 className="rounded-xl bg-blue-600 px-6 py-2.5 text-xs font-bold text-white hover:bg-blue-500 disabled:opacity-40 cursor-pointer"
               >
-                Next →
+                Next: Pop-Ups &amp; Edits →
               </button>
             </div>
           </div>
@@ -1180,12 +1950,49 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
           <div className="space-y-5">
             <div>
               <h2 className="text-lg font-bold text-white">
-                4. Any pictures or video pop-ups to include?
+                4. Pop-Up Media, AI Visuals &amp; Pro Retention Effects
               </h2>
               <p className="text-xs text-slate-400 mt-1">
-                Upload screenshots, photos, or short clips you want AI to pop up during the video (or skip if you just want AI titles and callouts).
+                Upload B-roll clips or screenshots, auto-generate AI graphics for your selected keywords, and customize zoom/hook behavior.
               </p>
             </div>
+
+            {/* Selected Caption Keywords Action Card */}
+            {selectedKeywords.length > 0 && (
+              <div className="rounded-2xl border border-amber-500/25 bg-amber-950/15 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-amber-200">
+                      🎯 {selectedKeywords.length} Selected Caption Keyword(s) Ready
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      AI can automatically create pop-up images/graphics for image keywords, while Video Pop-Ups use clips you upload below.
+                    </p>
+                  </div>
+                  {unmatchedImageKeywords.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={isGeneratingKeywordVisuals}
+                      onClick={handleGenerateSelectedKeywordVisuals}
+                      className="rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-50 cursor-pointer shrink-0"
+                    >
+                      {isGeneratingKeywordVisuals
+                        ? "Generating Visuals..."
+                        : `✨ Create ${unmatchedImageKeywords.length} AI Image(s) Now`}
+                    </button>
+                  )}
+                </div>
+                <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoGenerateKeywordImages}
+                    onChange={(e) => setAutoGenerateKeywordImages(e.target.checked)}
+                    className="accent-amber-500"
+                  />
+                  Auto-generate AI images for any remaining selected keywords when editing
+                </label>
+              </div>
+            )}
 
             {/* Popup Upload Dropzone */}
             <div
@@ -1215,7 +2022,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                 onChange={(e) => handlePopupMediaFiles(e.target.files)}
               />
               <p className="text-xs font-semibold text-white">
-                🖼️ + Upload Pictures or Video Clips (optional)
+                🖼️ + Upload Pictures or B-Roll Video Clips (optional)
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 PNG, JPG, WEBP, GIF, MP4, WebM
@@ -1224,14 +2031,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
             {/* Or Let AI Create a Graphic Pop-up */}
             <div className="rounded-2xl border border-indigo-500/25 bg-indigo-950/20 p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-bold text-indigo-200">
-                  ✨ Or let AI create a picture/graphic pop-up for you
-                </label>
-                <span className="text-[10px] text-slate-400">
-                  Animated diagrams &amp; terminal clips also auto-create below
-                </span>
-              </div>
+              <label className="block text-xs font-bold text-indigo-200">
+                ✨ Or describe a custom AI picture/graphic pop-up to create
+              </label>
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -1243,7 +2045,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                       handleGenerateAiVisual();
                     }
                   }}
-                  placeholder="e.g. Visual card showing 70% AWS S3 Glacier cost savings"
+                  placeholder="e.g. Clean visual showing 70% AWS S3 Glacier cost savings"
                   className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
                 />
                 <button
@@ -1260,9 +2062,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               )}
             </div>
 
-            {/* Uploaded Pop-ups List */}
+            {/* Uploaded / Created Pop-ups List */}
             {mediaAssets.length > 0 && (
-              <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+              <div className="space-y-2.5 max-h-52 overflow-y-auto pr-1">
                 {mediaAssets.map((asset) => (
                   <div
                     key={asset.id}
@@ -1292,7 +2094,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                         type="text"
                         value={asset.userNote || ""}
                         onChange={(e) => handleUpdateAssetNote(asset.id, e.target.value)}
-                        placeholder="Optional note: e.g. 'Show at 15s when I explain pricing'"
+                        placeholder="Note: e.g. 'Show when I mention S3 Glacier'"
                         className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-200 placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                       />
                     </div>
@@ -1309,16 +2111,49 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               </div>
             )}
 
+            {/* Pro Retention & Framing Toggles */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enableAutoZoom}
+                  onChange={(e) => setEnableAutoZoom(e.target.checked)}
+                  className="mt-0.5 accent-blue-500"
+                />
+                <div>
+                  <p className="font-semibold text-white">🔍 Smart Auto-Zooming &amp; Framing</p>
+                  <p className="text-[10px] text-slate-400">
+                    Dynamic punch-ins on key insights &amp; active speaker
+                  </p>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enableRetentionHooks}
+                  onChange={(e) => setEnableRetentionHooks(e.target.checked)}
+                  className="mt-0.5 accent-blue-500"
+                />
+                <div>
+                  <p className="font-semibold text-white">🪝 High-Retention Hooks &amp; Re-Hooks</p>
+                  <p className="text-[10px] text-slate-400">
+                    Opening hook + pattern interrupts to retain viewers
+                  </p>
+                </div>
+              </label>
+            </div>
+
             {/* Extra Pop-up/Graphic Instructions */}
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Any other pop-ups or graphics you want? <span className="text-slate-500 font-normal">(optional)</span>
+                Any extra edits, animations, or instructions? <span className="text-slate-500 font-normal">(optional)</span>
               </label>
               <input
                 type="text"
                 value={additionalPopupNotes}
                 onChange={(e) => setAdditionalPopupNotes(e.target.value)}
-                placeholder="e.g. Pop up '70% Cheaper' at 20s, or include a quick architecture diagram"
+                placeholder="e.g. Pop up '70% Cheaper' when I talk about Glacier, or include a quick architecture diagram"
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
               />
             </div>

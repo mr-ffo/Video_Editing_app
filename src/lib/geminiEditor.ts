@@ -4,13 +4,20 @@ import type {
   MediaPopupAnimation,
   MediaPopupCue,
   MediaPopupLayout,
+  RetentionHookCue,
+  ZoomCue,
 } from "../types/aiEdit";
 import type { KeywordCue } from "../types/callout";
 import type { DiagramConfig } from "../types/diagram";
 import { resolveKeyword } from "../components/callouts/keywordDictionary";
+import {
+  calculateRemovedSeconds,
+  remapSecondsForCuts,
+} from "../components/video/cutOptimizer";
 import { extractJsonObject, postJsonIPv4 } from "./geminiHttp";
 import {
   formatTranscriptForPrompt,
+  sanitizeCuts,
   sanitizeSubtitles,
 } from "./geminiTranscriber";
 
@@ -418,48 +425,228 @@ export function sanitizeAiEditPlan(
           request.previousPlan.subtitles.length > 0
         ? request.previousPlan.subtitles
         : raw.subtitles;
-  const subtitles = sanitizeSubtitles(rawTranscriptSource, totalSec);
+  let subtitles = sanitizeSubtitles(rawTranscriptSource, totalSec);
+
+  // Sanitize Smart Auto-Zoom Cues
+  const zoomEnabled = request.enableAutoZoom !== false;
+  let zoomCues: ZoomCue[] =
+    zoomEnabled && Array.isArray(raw.zoomCues)
+      ? raw.zoomCues
+          .filter((z): z is Record<string, unknown> => Boolean(z && typeof z === "object"))
+          .slice(0, 8)
+          .map((z, idx) => {
+            const at = clamp(Number(z.atSeconds) || 0, 0, Math.max(0, totalSec - 1.5));
+            const dur = clamp(Number(z.durationSeconds) || 3, 1.5, Math.min(8, totalSec - at));
+            return {
+              id: typeof z.id === "string" && z.id ? z.id : `zoom-${idx + 1}`,
+              atSeconds: Number(at.toFixed(1)),
+              durationSeconds: Number(dur.toFixed(1)),
+              scale: Number(clamp(Number(z.scale) || 1.15, 1.06, 1.3).toFixed(2)),
+              focusX: clamp(Number(z.focusX ?? 50), 20, 80),
+              focusY: clamp(Number(z.focusY ?? 42), 20, 75),
+              reason: typeof z.reason === "string" ? z.reason.trim() : undefined,
+            };
+          })
+      : [];
+
+  // Sanitize Retention Hooks & Re-Hooks
+  const hooksEnabled = request.enableRetentionHooks !== false;
+  let retentionHooks: RetentionHookCue[] =
+    hooksEnabled && Array.isArray(raw.retentionHooks)
+      ? raw.retentionHooks
+          .filter(
+            (h): h is Record<string, unknown> =>
+              Boolean(
+                h &&
+                  typeof h === "object" &&
+                  typeof (h as Record<string, unknown>).headline === "string"
+              )
+          )
+          .slice(0, 6)
+          .map((h, idx) => {
+            const at = clamp(Number(h.atSeconds) || 0, 0, Math.max(0, totalSec - 1.5));
+            const dur = clamp(Number(h.durationSeconds) || 3.5, 2, Math.min(6, totalSec - at));
+            const style =
+              h.style === "question" || h.style === "alert" ? h.style : "banner";
+            return {
+              id: typeof h.id === "string" && h.id ? h.id : `hook-${idx + 1}`,
+              kind: h.kind === "opening-hook" ? "opening-hook" : "re-hook",
+              headline: String(h.headline).trim().slice(0, 90),
+              subtext:
+                typeof h.subtext === "string" && h.subtext.trim()
+                  ? h.subtext.trim().slice(0, 120)
+                  : undefined,
+              atSeconds: Number(at.toFixed(1)),
+              durationSeconds: Number(dur.toFixed(1)),
+              style,
+            };
+          })
+      : [];
+
+  if (hooksEnabled && request.openingHookText?.trim()) {
+    const chosenHook = request.openingHookText.trim().slice(0, 90);
+    const hasOpening = retentionHooks.some((h) => h.kind === "opening-hook");
+    if (hasOpening) {
+      retentionHooks = retentionHooks.map((h) =>
+        h.kind === "opening-hook" ? { ...h, headline: chosenHook, atSeconds: 0.4 } : h
+      );
+    } else {
+      retentionHooks = [
+        {
+          id: "hook-opening-user",
+          kind: "opening-hook",
+          headline: chosenHook,
+          atSeconds: 0.4,
+          durationSeconds: Math.min(4, Math.max(2, totalSec - 1)),
+          style: "banner",
+        },
+        ...retentionHooks,
+      ];
+    }
+  }
+
+  // Remap timestamps if Silence/Filler Removal is enabled with detected cuts
+  const rawCutsInput =
+    Array.isArray(request.detectedCuts) && request.detectedCuts.length > 0
+      ? request.detectedCuts
+      : Array.isArray(request.previousPlan?.cuts)
+        ? request.previousPlan.cuts
+        : [];
+  const cuts = sanitizeCuts(
+    rawCutsInput.map((c) => ({
+      startSeconds: c.startSeconds ?? (c.startFrame ?? 0) / 30,
+      endSeconds: c.endSeconds ?? (c.endFrame ?? 0) / 30,
+      reason: c.reason,
+    })),
+    totalSec
+  );
+  const trimSilenceAndFillers = Boolean(
+    request.trimSilenceAndFillers && cuts.length > 0
+  );
+
+  let effectiveDuration = totalSec;
+  let introOut: AiEditPlan["intro"] = {
+    enabled: rawIntro.enabled !== false,
+    title:
+      typeof rawIntro.title === "string" && rawIntro.title.trim()
+        ? rawIntro.title.trim()
+        : episodeTitle,
+    subtitle:
+      typeof rawIntro.subtitle === "string" ? rawIntro.subtitle.trim() : undefined,
+    atSeconds: Number(introAt.toFixed(1)),
+    durationSeconds: Number(introDur.toFixed(1)),
+  };
+  let lowerOut: AiEditPlan["lowerThird"] = {
+    enabled: rawSpeaker.enabled !== false,
+    name:
+      typeof rawSpeaker.name === "string" && rawSpeaker.name.trim()
+        ? rawSpeaker.name.trim()
+        : speakerName,
+    role:
+      typeof rawSpeaker.role === "string" && rawSpeaker.role.trim()
+        ? rawSpeaker.role.trim()
+        : speakerRole,
+    atSeconds: Number(lowerAt.toFixed(1)),
+    durationSeconds: Number(lowerDur.toFixed(1)),
+  };
+  let remappedPopups = mediaPopups;
+  let remappedKeywords = keywordCues;
+  let remappedDiagram = diagram;
+  let remappedMetrics = metrics;
+  let remappedTerminal = terminal;
+  let remappedOutro = outro;
+
+  if (trimSilenceAndFillers) {
+    const removedSec = calculateRemovedSeconds(cuts, totalSec, 30);
+    effectiveDuration = Math.max(5, Number((totalSec - removedSec).toFixed(2)));
+    const mapT = (t: number) =>
+      Math.min(
+        Math.max(0, effectiveDuration - 0.5),
+        remapSecondsForCuts(t, cuts, totalSec, 30)
+      );
+
+    subtitles = subtitles
+      .map((s) => {
+        const ms = remapSecondsForCuts(s.startSeconds, cuts, totalSec, 30);
+        const me = remapSecondsForCuts(s.endSeconds, cuts, totalSec, 30);
+        return { ...s, startSeconds: ms, endSeconds: Math.max(ms + 0.15, me) };
+      })
+      .filter((s) => s.startSeconds < effectiveDuration);
+
+    remappedPopups = mediaPopups.map((p) => ({ ...p, atSeconds: mapT(p.atSeconds) }));
+    remappedKeywords = keywordCues.map((k) => ({
+      ...k,
+      atSeconds: mapT(k.atSeconds ?? 0),
+    }));
+    zoomCues = zoomCues.map((z) => ({ ...z, atSeconds: mapT(z.atSeconds) }));
+    retentionHooks = retentionHooks.map((h) => ({
+      ...h,
+      atSeconds: mapT(h.atSeconds),
+    }));
+    introOut = { ...introOut, atSeconds: mapT(introOut.atSeconds) };
+    lowerOut = { ...lowerOut, atSeconds: mapT(lowerOut.atSeconds) };
+    if (diagram) remappedDiagram = { ...diagram, atSeconds: mapT(diagram.atSeconds) };
+    if (metrics) remappedMetrics = { ...metrics, atSeconds: mapT(metrics.atSeconds) };
+    if (terminal) remappedTerminal = { ...terminal, atSeconds: mapT(terminal.atSeconds) };
+    remappedOutro = {
+      ...outro,
+      atSeconds: Math.max(0, Number((effectiveDuration - outro.durationSeconds).toFixed(1))),
+    };
+  }
+
+  // Recompute splitScreenIntervals from final mapped scene timings
+  const finalSplitIntervals = [];
+  if (remappedDiagram?.enabled) {
+    finalSplitIntervals.push({
+      startFrame: Math.round(remappedDiagram.atSeconds * 30),
+      restoreFrame: Math.round(
+        (remappedDiagram.atSeconds + remappedDiagram.durationSeconds) * 30
+      ),
+      mode: "bottom" as const,
+    });
+  }
+  if (remappedMetrics?.enabled) {
+    finalSplitIntervals.push({
+      startFrame: Math.round(remappedMetrics.atSeconds * 30),
+      restoreFrame: Math.round(
+        (remappedMetrics.atSeconds + remappedMetrics.durationSeconds) * 30
+      ),
+      mode: "bottom" as const,
+    });
+  }
+  if (remappedTerminal?.enabled) {
+    finalSplitIntervals.push({
+      startFrame: Math.round(remappedTerminal.atSeconds * 30),
+      restoreFrame: Math.round(
+        (remappedTerminal.atSeconds + remappedTerminal.durationSeconds) * 30
+      ),
+      mode: "bottom" as const,
+    });
+  }
+
   const subtitlesEnabled =
     subtitles.length > 0 ? raw.subtitlesEnabled !== false : false;
 
   return {
     summary,
     episodeTitle,
-    videoDurationSeconds: totalSec,
+    videoDurationSeconds: effectiveDuration,
     aspectRatio: request.aspectRatio || "16:9",
-    intro: {
-      enabled: rawIntro.enabled !== false,
-      title:
-        typeof rawIntro.title === "string" && rawIntro.title.trim()
-          ? rawIntro.title.trim()
-          : episodeTitle,
-      subtitle:
-        typeof rawIntro.subtitle === "string" ? rawIntro.subtitle.trim() : undefined,
-      atSeconds: Number(introAt.toFixed(1)),
-      durationSeconds: Number(introDur.toFixed(1)),
-    },
-    lowerThird: {
-      enabled: rawSpeaker.enabled !== false,
-      name:
-        typeof rawSpeaker.name === "string" && rawSpeaker.name.trim()
-          ? rawSpeaker.name.trim()
-          : speakerName,
-      role:
-        typeof rawSpeaker.role === "string" && rawSpeaker.role.trim()
-          ? rawSpeaker.role.trim()
-          : speakerRole,
-      atSeconds: Number(lowerAt.toFixed(1)),
-      durationSeconds: Number(lowerDur.toFixed(1)),
-    },
-    mediaPopups,
-    keywordCues,
+    intro: introOut,
+    lowerThird: lowerOut,
+    mediaPopups: remappedPopups,
+    keywordCues: remappedKeywords,
     subtitlesEnabled,
     subtitles,
-    diagram,
-    metrics,
-    terminal,
-    outro,
-    splitScreenIntervals,
+    zoomCues,
+    retentionHooks,
+    cuts: trimSilenceAndFillers ? cuts : undefined,
+    trimSilenceAndFillers,
+    diagram: remappedDiagram,
+    metrics: remappedMetrics,
+    terminal: remappedTerminal,
+    outro: remappedOutro,
+    splitScreenIntervals: finalSplitIntervals,
     playbackRate,
   };
 }
@@ -475,6 +662,16 @@ function buildGeminiPrompt(req: AiEditRequest): string {
           .join("\n")
       : "  (none uploaded)";
 
+  const selectedKeywordsBlock =
+    req.selectedKeywords && req.selectedKeywords.length > 0
+      ? req.selectedKeywords
+          .map(
+            (kw, i) =>
+              `  ${i + 1}. keyword="${kw.keyword}", atSeconds=${kw.atSeconds}, preference="${kw.mediaPreference}", assetId="${kw.assetId || "none"}"`
+          )
+          .join("\n")
+      : "  (none explicitly selected — choose 2-5 best moments from captions)";
+
   const transcriptBlock = formatTranscriptForPrompt(req.transcript);
   const hasTranscript = Array.isArray(req.transcript) && req.transcript.length > 0;
 
@@ -486,25 +683,29 @@ The creator reviewed your previous edit plan and requested this change:
 "${req.revisionInstruction}"
 
 Previous JSON plan:
-${JSON.stringify({ ...req.previousPlan, subtitles: undefined }, null, 2)}
+${JSON.stringify({ ...req.previousPlan, subtitles: undefined, cuts: undefined }, null, 2)}
 
 Apply the user's requested adjustment while preserving any uploaded mediaAssets and staying inside 0..${req.videoDurationSeconds} seconds.`
       : "";
 
   return `You are a professional AI video editor for SyntaxOps Studio.
-Create a clean, well-paced video edit timeline in JSON format for a ${req.videoDurationSeconds}-second (${req.aspectRatio}) video.
+Create a clean, high-retention video edit timeline in JSON format for a ${req.videoDurationSeconds}-second (${req.aspectRatio}) video.
 
 CREATOR DETAILS:
 - Name: ${req.speakerName}
 - What they do (Role): ${req.speakerRole}
 - Video Title (optional): ${req.videoTitle || "(generate a crisp, engaging title)"}
+- Chosen Opening Hook Text (optional): ${req.openingHookText || "(generate an attention-grabbing opening hook)"}
 - What the video is about:
 "${req.videoTopic}"
 
-SPOKEN VIDEO TRANSCRIPT (with timestamps — use this as ground truth for WHAT is actually said and WHEN):
+FINAL EDITED CAPTIONS (ground truth for WHAT is spoken and WHEN):
 ${transcriptBlock}
 
-UPLOADED PICTURES / VIDEO POP-UPS TO INCLUDE:
+CREATOR-SELECTED CAPTION KEYWORDS FOR POP-UPS / VISUALS:
+${selectedKeywordsBlock}
+
+UPLOADED / AI-GENERATED PICTURES & VIDEO POP-UPS TO INCLUDE:
 ${assetsDescription}
 
 EXTRA POP-UP / GRAPHIC NOTES FROM CREATOR:
@@ -513,16 +714,18 @@ ${revisionSection}
 
 RULES:
 1. All timestamps ("atSeconds") + "durationSeconds" MUST fit strictly between 0 and ${req.videoDurationSeconds} seconds.
-2. Place the intro title at 0s (duration ~3-3.5s) and the speaker lower-third right when they introduce themselves or right after the intro (~3s, duration ~4.5-5s) featuring the creator's exact name and role.
-3. MUST place EVERY uploaded asset from UPLOADED PICTURES / VIDEO POP-UPS above into "mediaPopups" using its EXACT "assetId".${hasTranscript ? " Look at the SPOKEN VIDEO TRANSCRIPT above and place each popup at the EXACT \"atSeconds\" timestamp where the speaker discusses its matching subject or note." : ""} Write a clear, concise "caption" for each popup. Avoid overlapping two mediaPopups at the exact same time unless necessary.
+2. Place the intro title at 0s (duration ~3-3.5s) and the speaker lower-third right when they introduce themselves or right after (~3s, duration ~4.5-5s) featuring exact name and role.
+3. MUST place EVERY uploaded/generated asset from UPLOADED / AI-GENERATED PICTURES & VIDEO POP-UPS above into "mediaPopups" using its EXACT "assetId", timed right at the caption timestamp where that keyword/subject is spoken!
    - Allowed "layout": "card-top-right", "card-bottom-right", "card-left", "center-spotlight", "fullscreen-broll"
    - Allowed "animation": "pop", "slide-left", "slide-up", "zoom"
-4. Add 2 to 5 relevant "keywordCues" (short 1-4 word text pop-up callouts highlighting key technical terms or concepts ACTUALLY SPOKEN in the transcript, triggered at the exact "atSeconds" when the speaker says them). Never invent unrelated keywords that aren't spoken or requested.
-5. Set "diagram.enabled" to true ONLY if the spoken transcript or creator prompt actually explains a technical architecture, multi-step workflow, or pipeline (or if explicitly requested), and place "atSeconds" right when they explain it using ONLY the exact services/concepts mentioned (NOT generic unrelated services). Otherwise set "diagram": { "enabled": false, "title": "", "atSeconds": 0, "durationSeconds": 4 }.
-6. Set "metrics.enabled" to true ONLY if the spoken transcript or creator prompt discusses numbers, savings, percentages, or benchmarks, timed right when mentioned. Otherwise set "metrics": { "enabled": false, "title": "", "atSeconds": 0, "durationSeconds": 4 }.
-7. Set "terminal.enabled" to true ONLY if the spoken transcript or creator prompt discusses CLI commands, deployments, or code steps (or explicitly requested), timed right when mentioned. Otherwise set "terminal": { "enabled": false, "title": "", "commands": [], "atSeconds": 0, "durationSeconds": 4 }.
-8. Include an "outro" in the final 3 seconds unless videoDurationSeconds < 12.
-9. Set "subtitlesEnabled": ${hasTranscript ? "true" : "false"}.
+4. For every item in CREATOR-SELECTED CAPTION KEYWORDS (plus 2-4 additional spoken highlights), ensure either a matched "mediaPopup" OR a kinetic "keywordCues" overlay triggers at that keyword's exact "atSeconds"!
+5. ${req.enableAutoZoom !== false ? 'Add 2 to 5 smooth "zoomCues" (scale 1.12 to 1.22, duration 2.5 to 4.5s, focusX: 50, focusY: 42) on key emphasis moments or hooks — avoid overlapping active split-screen diagram timestamps.' : 'Set "zoomCues": [].'}
+6. ${req.enableRetentionHooks !== false ? 'Add "retentionHooks": include 1 "opening-hook" around 0.4s (using Chosen Opening Hook Text if provided) and 1 to 3 mid-video "re-hook" pattern interrupts at natural topic transitions to keep viewer attention high.' : 'Set "retentionHooks": [].'}
+7. Set "diagram.enabled" to true ONLY if the edited captions explain a technical architecture, multi-step workflow, or pipeline, timed right when explained using ONLY mentioned services. Otherwise set "diagram": { "enabled": false, "title": "", "atSeconds": 0, "durationSeconds": 4 }.
+8. Set "metrics.enabled" to true ONLY if captions mention numbers, cost savings, percentages, or benchmarks. Otherwise set "metrics": { "enabled": false, "title": "", "atSeconds": 0, "durationSeconds": 4 }.
+9. Set "terminal.enabled" to true ONLY if captions discuss CLI commands, deployments, or code steps. Otherwise set "terminal": { "enabled": false, "title": "", "commands": [], "atSeconds": 0, "durationSeconds": 4 }.
+10. Include an "outro" in the final 3 seconds unless videoDurationSeconds < 12.
+11. Set "subtitlesEnabled": ${hasTranscript ? "true" : "false"}.
 
 Return STRICT JSON matching this schema (no markdown commentary):
 {
@@ -551,6 +754,13 @@ Return STRICT JSON matching this schema (no markdown commentary):
       "atSeconds": 14,
       "durationSeconds": 3
     }
+  ],
+  "zoomCues": [
+    { "atSeconds": 8, "durationSeconds": 3.5, "scale": 1.15, "focusX": 50, "focusY": 42, "reason": "Emphasis on main insight" }
+  ],
+  "retentionHooks": [
+    { "kind": "opening-hook", "headline": "Short punchy opening hook", "atSeconds": 0.4, "durationSeconds": 3.5, "style": "banner" },
+    { "kind": "re-hook", "headline": "Wait until you see this cost drop", "atSeconds": 24, "durationSeconds": 3.5, "style": "alert" }
   ],
   "diagram": {
     "enabled": false,

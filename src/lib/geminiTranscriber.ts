@@ -1,4 +1,5 @@
 import type { SubtitleSegment } from "../types/aiEdit";
+import type { CutRegion } from "../types/video";
 import { extractJsonObject, postJsonIPv4 } from "./geminiHttp";
 
 const TRANSCRIPTION_MODELS = [
@@ -79,6 +80,45 @@ export function sanitizeSubtitles(
 }
 
 /**
+ * Validates and normalizes detected filler-word & silence cut regions from Gemini audio analysis.
+ */
+export function sanitizeCuts(
+  raw: unknown,
+  maxDurationSeconds: number,
+  fps = 30
+): CutRegion[] {
+  const totalSec = clamp(Number(maxDurationSeconds) || 60, 1, 1800);
+  const rawList: unknown[] = Array.isArray(raw) ? raw : [];
+  const valid: CutRegion[] = [];
+
+  for (const item of rawList) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const startSec = Number(obj.startSeconds);
+    const endSec = Number(obj.endSeconds);
+    if (!Number.isFinite(startSec) || !Number.isFinite(endSec)) continue;
+
+    const clampedStart = clamp(startSec, 0, Math.max(0, totalSec - 0.3));
+    const clampedEnd = clamp(endSec, clampedStart + 0.25, Math.min(totalSec, clampedStart + 6));
+    if (clampedEnd - clampedStart < 0.25) continue;
+
+    const reasonRaw = typeof obj.reason === "string" ? obj.reason.trim() : "silence";
+    valid.push({
+      startSeconds: Number(clampedStart.toFixed(2)),
+      endSeconds: Number(clampedEnd.toFixed(2)),
+      startFrame: Math.round(clampedStart * fps),
+      endFrame: Math.round(clampedEnd * fps),
+      reason: reasonRaw || "silence",
+    });
+
+    if (valid.length >= 40) break;
+  }
+
+  valid.sort((a, b) => (a.startSeconds ?? 0) - (b.startSeconds ?? 0));
+  return valid;
+}
+
+/**
  * Formats timestamped subtitle segments cleanly for injection into the AI edit planner prompt.
  */
 export function formatTranscriptForPrompt(
@@ -112,13 +152,25 @@ export interface TranscribeAudioRequest {
   videoTopic?: string;
 }
 
+export interface SuggestedKeywordHint {
+  keyword: string;
+  atSeconds: number;
+  mediaPreference: "image" | "video" | "auto";
+}
+
 /**
- * Calls Google Gemini multimodal audio API over IPv4 to produce timestamped subtitle segments.
+ * Calls Google Gemini multimodal audio API over IPv4 to produce timestamped subtitle segments,
+ * detected filler/silence cut regions, and initial visual keyword suggestions.
  */
 export async function transcribeAudioWithGemini(
   request: TranscribeAudioRequest,
   apiKey: string
-): Promise<{ segments: SubtitleSegment[]; modelUsed: string }> {
+): Promise<{
+  segments: SubtitleSegment[];
+  cuts: CutRegion[];
+  suggestedKeywords: SuggestedKeywordHint[];
+  modelUsed: string;
+}> {
   if (!apiKey || !apiKey.trim()) {
     throw new Error("GEMINI_API_KEY is not configured in .env.");
   }
@@ -128,14 +180,21 @@ export async function transcribeAudioWithGemini(
     ? `Topic context (to spell technical terms/acronyms accurately): "${request.videoTopic.trim()}".\n`
     : "";
 
-  const prompt = `Transcribe the spoken speech in this ${durationSec.toFixed(1)}-second audio track into natural, short, broadcast-style subtitle segments.
+  const prompt = `Analyze this ${durationSec.toFixed(1)}-second audio track and return THREE things in strict JSON:
+1. "segments": spoken speech transcribed into short, broadcast-style subtitle segments (4 to 10 words each, 1.5s to 4.5s). Cleanly omit standalone filler sounds from subtitle text.
+2. "cuts": timestamps of obvious dead-air silences (> 0.65 seconds long) or standalone hesitation fillers ("um", "uh", "em", "er") that can be trimmed cleanly without cutting real words. Only include clear pauses/fillers.
+3. "suggestedKeywords": 3 to 6 punchy visual words/concepts mentioned in speech that would make great on-screen image or B-roll pop-ups, each with its spoken "atSeconds".
+
 ${topicHint}Rules:
-- Return strict JSON ONLY with shape: { "segments": [{ "startSeconds": number, "endSeconds": number, "text": string }] }.
-- Keep each segment concise (around 4 to 10 words, roughly 1.5 to 4.5 seconds long) so it reads cleanly as on-screen captions.
+- Return strict JSON ONLY matching:
+{
+  "segments": [{ "startSeconds": number, "endSeconds": number, "text": string }],
+  "cuts": [{ "startSeconds": number, "endSeconds": number, "reason": "silence" | "filler_um" | "filler_uh" | "filler_em" | "filler_like" }],
+  "suggestedKeywords": [{ "keyword": string, "atSeconds": number, "mediaPreference": "image" | "video" | "auto" }]
+}
 - Use accurate technical spelling (e.g. AWS, IAM, S3, Glacier, Lambda, Docker, Kubernetes, CI/CD, API).
-- Omit filler noise or long silent gaps cleanly; only include actual speech.
-- All startSeconds and endSeconds must be between 0 and ${durationSec.toFixed(1)}, strictly increasing, with startSeconds < endSeconds.
-- If there is no intelligible speech in the audio, return { "segments": [] }.`;
+- All timestamps must be strictly within 0..${durationSec.toFixed(1)}.
+- If there is no intelligible speech, return { "segments": [], "cuts": [], "suggestedKeywords": [] }.`;
 
   let lastError = "Gemini audio transcription failed.";
 
@@ -190,7 +249,35 @@ ${topicHint}Rules:
 
       const rawJson = extractJsonObject(text);
       const segments = sanitizeSubtitles(rawJson, durationSec);
-      return { segments, modelUsed: model };
+      const cuts = sanitizeCuts(rawJson.cuts, durationSec);
+      const suggestedKeywords: SuggestedKeywordHint[] = Array.isArray(
+        rawJson.suggestedKeywords
+      )
+        ? rawJson.suggestedKeywords
+            .filter(
+              (k): k is Record<string, unknown> =>
+                Boolean(k) &&
+                typeof k === "object" &&
+                typeof (k as Record<string, unknown>).keyword === "string"
+            )
+            .slice(0, 8)
+            .map((k): SuggestedKeywordHint => {
+              const pref: SuggestedKeywordHint["mediaPreference"] =
+                k.mediaPreference === "video" || k.mediaPreference === "image"
+                  ? k.mediaPreference
+                  : "auto";
+              return {
+                keyword: String(k.keyword).trim(),
+                atSeconds: Number(
+                  clamp(Number(k.atSeconds) || 0, 0, Math.max(0, durationSec - 1)).toFixed(1)
+                ),
+                mediaPreference: pref,
+              };
+            })
+            .filter((k) => k.keyword.length > 0)
+        : [];
+
+      return { segments, cuts, suggestedKeywords, modelUsed: model };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       lastError = msg;

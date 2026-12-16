@@ -2,8 +2,11 @@ import React from "react";
 import { AbsoluteFill, Sequence } from "remotion";
 import { KeywordOverlay } from "../components/callouts/KeywordOverlay";
 import { BackgroundVideo } from "../components/video/BackgroundVideo";
+import { calculateRemovedSeconds } from "../components/video/cutOptimizer";
 import { MediaPopupOverlay } from "../components/video/MediaPopupOverlay";
+import { RetentionHookOverlay } from "../components/video/RetentionHookOverlay";
 import { SmartVideo } from "../components/video/SmartVideo";
+import { SmartZoomLayer } from "../components/video/SmartZoomLayer";
 import { SplitScreenContainer } from "../components/video/SplitScreenContainer";
 import { SubtitleOverlay } from "../components/video/SubtitleOverlay";
 import { getTimelineForDuration, type VideoDurationMinutes } from "../data/timelinePresets";
@@ -113,47 +116,66 @@ export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
       : 0;
 
     const splitIntervals = aiEditPlan.splitScreenIntervals ?? [];
+    const activeCuts = aiEditPlan.cuts ?? [];
+    const shouldTrim = Boolean(
+      (trimSilenceAndFillers || aiEditPlan.trimSilenceAndFillers) &&
+        activeCuts.length > 0
+    );
+
+    const cutFramesSum = shouldTrim
+      ? Math.round(
+          calculateRemovedSeconds(
+            activeCuts,
+            (aiEditPlan.videoDurationSeconds || 30) + 600,
+            fps
+          ) * fps
+        )
+      : 0;
+    const sourceTotalFrames = totalDurationFrames + cutFramesSum;
+
+    const baseVideoElement = shouldTrim ? (
+      <SmartVideo
+        src={videoSrc}
+        totalDurationInFrames={sourceTotalFrames}
+        cuts={activeCuts}
+        playbackRate={resolvedPlaybackRate}
+        punchInOnCuts={true}
+      />
+    ) : (
+      <BackgroundVideo
+        src={videoSrc}
+        durationInFrames={totalDurationFrames}
+        playbackRate={resolvedPlaybackRate}
+        objectFit="cover"
+      />
+    );
+
+    const zoomedVideoElement = (
+      <SmartZoomLayer zoomCues={aiEditPlan.zoomCues}>
+        {baseVideoElement}
+      </SmartZoomLayer>
+    );
 
     return (
       <AbsoluteFill>
         {/* Main User Video */}
         {splitIntervals.length > 0 ? (
           <SplitScreenContainer intervals={splitIntervals}>
-            {trimSilenceAndFillers ? (
-              <SmartVideo
-                src={videoSrc}
-                totalDurationInFrames={totalDurationFrames}
-                playbackRate={resolvedPlaybackRate}
-                punchInOnCuts={true}
-              />
-            ) : (
-              <BackgroundVideo
-                src={videoSrc}
-                durationInFrames={totalDurationFrames}
-                playbackRate={resolvedPlaybackRate}
-                objectFit="cover"
-              />
-            )}
+            {zoomedVideoElement}
           </SplitScreenContainer>
-        ) : trimSilenceAndFillers ? (
-          <SmartVideo
-            src={videoSrc}
-            totalDurationInFrames={totalDurationFrames}
-            playbackRate={resolvedPlaybackRate}
-            punchInOnCuts={true}
-          />
         ) : (
-          <BackgroundVideo
-            src={videoSrc}
-            durationInFrames={totalDurationFrames}
-            playbackRate={resolvedPlaybackRate}
-            objectFit="cover"
-          />
+          zoomedVideoElement
         )}
 
         {/* User Picture & Video Pop-Ups */}
         <MediaPopupOverlay
           popups={aiEditPlan.mediaPopups}
+          aspectRatio={resolvedRatio}
+        />
+
+        {/* High-Retention Opening Hooks & Mid-Video Re-Hooks */}
+        <RetentionHookOverlay
+          hooks={aiEditPlan.retentionHooks}
           aspectRatio={resolvedRatio}
         />
 
@@ -167,14 +189,17 @@ export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
           aspectRatio={resolvedRatio}
         />
 
-        {/* Intro Title Card */}
+        {/* Intro Title Card (translucent scrim keeps video visible underneath) */}
         {aiEditPlan.intro.enabled && introFrom < totalDurationFrames && (
           <Sequence
             from={introFrom}
             durationInFrames={introDur}
             name="AI-TitleCard"
           >
-            <TitleScene title={episodeTitle || aiEditPlan.intro.title} />
+            <TitleScene
+              title={episodeTitle || aiEditPlan.intro.title}
+              transparent={true}
+            />
           </Sequence>
         )}
 
@@ -236,7 +261,7 @@ export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
             durationInFrames={outroDur}
             name="AI-OutroCard"
           >
-            <TitleScene title={outro.title} />
+            <TitleScene title={outro.title} transparent={true} />
           </Sequence>
         )}
       </AbsoluteFill>

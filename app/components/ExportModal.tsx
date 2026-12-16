@@ -78,6 +78,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [statusMessage, setStatusMessage] = useState<string>("");
   const [progressPercent, setProgressPercent] = useState<number>(0);
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
+  const [copiedPublicUrl, setCopiedPublicUrl] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -176,7 +178,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             speakerName: resolvedAiPlan.lowerThird.name,
             speakerTitle: resolvedAiPlan.lowerThird.role,
             playbackRate: resolvedAiPlan.playbackRate ?? config.playbackRate,
-            trimSilenceAndFillers: config.trimSilenceAndFillers,
+            trimSilenceAndFillers:
+              resolvedAiPlan.trimSilenceAndFillers ?? config.trimSilenceAndFillers,
             aiEditPlan: resolvedAiPlan,
             aspectRatio: resolvedAiPlan.aspectRatio,
           }
@@ -248,8 +251,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
             setProgressPercent(100);
             setOutputUrl(progressData.outputFile);
+            setDownloadUrl(progressData.downloadUrl || progressData.outputFile);
             setState("completed");
-            setStatusMessage("Render complete! MP4 ready for download.");
+            setStatusMessage("Render complete! MP4 ready for public sharing & download.");
           }
         } catch (pollErr: unknown) {
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
@@ -329,16 +333,37 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </div>
               <h4 className="text-base font-bold text-white">Your Video is Ready!</h4>
               <p className="text-xs text-slate-400 max-w-sm">
-                Successfully rendered 1080p MP4 via AWS Lambda cluster.
+                Successfully rendered 1080p MP4 via AWS Lambda. Anyone with the public link can watch or download it.
               </p>
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
+                <a
+                  href={downloadUrl || outputUrl}
+                  download
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-emerald-600/30 hover:bg-emerald-500 transition-all"
+                >
+                  ⬇️ Download MP4 Video
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(outputUrl);
+                    setCopiedPublicUrl(true);
+                    setTimeout(() => setCopiedPublicUrl(false), 2500);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition-all cursor-pointer"
+                >
+                  {copiedPublicUrl ? "✓ Public Link Copied!" : "🔗 Copy Public Link"}
+                </button>
+              </div>
               <a
                 href={outputUrl}
-                download
                 target="_blank"
                 rel="noreferrer"
-                className="mt-2 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-xs font-bold text-white shadow-lg shadow-emerald-600/30 hover:bg-emerald-500 transition-all"
+                className="max-w-full truncate text-[10px] text-blue-400 hover:underline px-2"
               >
-                ⬇️ Download MP4 Video
+                {outputUrl}
               </a>
             </div>
           )}

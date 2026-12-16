@@ -66,6 +66,17 @@ export async function POST(request: Request) {
           ? body.aspectRatio
           : "16:9",
       mediaAssets: Array.isArray(body.mediaAssets) ? body.mediaAssets : [],
+      selectedKeywords: Array.isArray(body.selectedKeywords)
+        ? body.selectedKeywords
+        : undefined,
+      openingHookText:
+        typeof body.openingHookText === "string"
+          ? body.openingHookText.trim()
+          : undefined,
+      detectedCuts: Array.isArray(body.detectedCuts) ? body.detectedCuts : undefined,
+      trimSilenceAndFillers: Boolean(body.trimSilenceAndFillers),
+      enableAutoZoom: body.enableAutoZoom !== false,
+      enableRetentionHooks: body.enableRetentionHooks !== false,
       additionalPopupNotes:
         typeof body.additionalPopupNotes === "string"
           ? body.additionalPopupNotes.trim()

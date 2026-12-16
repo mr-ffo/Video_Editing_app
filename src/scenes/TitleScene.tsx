@@ -5,6 +5,7 @@ export interface TitleSceneProps {
   title?: string;
   subtitle?: string;
   badge?: string;
+  transparent?: boolean;
 }
 
 /**
@@ -13,6 +14,7 @@ export interface TitleSceneProps {
  */
 export const TitleScene: React.FC<TitleSceneProps> = ({
   title = "Behind The Cloud",
+  transparent = false,
 }) => {
-  return <TitleCard title={title} />;
+  return <TitleCard title={title} transparent={transparent} />;
 };

@@ -6,8 +6,13 @@ import { extractJsonObject, sanitizeAiEditPlan } from "../src/lib/geminiEditor";
 import { encodeMonoWav } from "../src/lib/audioExtractor";
 import {
   formatTranscriptForPrompt,
+  sanitizeCuts,
   sanitizeSubtitles,
 } from "../src/lib/geminiTranscriber";
+import {
+  calculateRemovedSeconds,
+  remapSecondsForCuts,
+} from "../src/components/video/cutOptimizer";
 import { sanitizeSvgMarkup } from "../src/lib/geminiVisualGenerator";
 import { AdaptiveVideoOverlay } from "../src/compositions/AdaptiveVideoOverlay";
 import type { AiEditRequest } from "../src/types/aiEdit";
@@ -385,5 +390,126 @@ test("Subtitles: sanitizeAiEditPlan propagates transcript and renders SubtitleOv
     1800
   );
   assert.ok(!htmlDisabled.includes("We use S3 Glacier to cut storage cost"));
+});
+
+test("Retention: sanitizeCuts, calculateRemovedSeconds, and remapSecondsForCuts keep timeline synced", () => {
+  const cuts = sanitizeCuts(
+    [
+      { startSeconds: 10, endSeconds: 12, reason: "silence" },
+      { startSeconds: 20, endSeconds: 21.5, reason: "filler_um" },
+      { startSeconds: 5, endSeconds: 5.1, reason: "too_short" }, // < 0.25s gets clamped to 0.25s
+    ],
+    60
+  );
+  assert.equal(cuts.length, 3);
+  const removed = calculateRemovedSeconds(
+    [
+      { startSeconds: 10, endSeconds: 12, reason: "silence" },
+      { startSeconds: 20, endSeconds: 21.5, reason: "filler_um" },
+    ],
+    60,
+    30
+  );
+  assert.equal(removed, 3.5);
+  assert.equal(
+    remapSecondsForCuts(
+      15,
+      [
+        { startSeconds: 10, endSeconds: 12, reason: "silence" },
+        { startSeconds: 20, endSeconds: 21.5, reason: "filler_um" },
+      ],
+      60,
+      30
+    ),
+    13
+  );
+  assert.equal(
+    remapSecondsForCuts(
+      25,
+      [
+        { startSeconds: 10, endSeconds: 12, reason: "silence" },
+        { startSeconds: 20, endSeconds: 21.5, reason: "filler_um" },
+      ],
+      60,
+      30
+    ),
+    21.5
+  );
+});
+
+test("Retention: sanitizeAiEditPlan wires zoomCues, retentionHooks, cuts, and transparent intro scrim", () => {
+  const req: AiEditRequest = {
+    speakerName: "Folarin",
+    speakerRole: "Cloud Engineer",
+    videoTopic: "AWS S3 Cost Cuts",
+    openingHookText: "Stop overpaying for cold S3 storage!",
+    videoDurationSeconds: 60,
+    aspectRatio: "16:9",
+    mediaAssets: [],
+    enableAutoZoom: true,
+    enableRetentionHooks: true,
+    trimSilenceAndFillers: true,
+    detectedCuts: [{ startSeconds: 8, endSeconds: 10, reason: "silence" }],
+    transcript: [
+      { id: "sub-1", startSeconds: 14, endSeconds: 18, text: "Use S3 Glacier today" },
+    ],
+  };
+
+  const plan = sanitizeAiEditPlan(
+    {
+      summary: "Added zoom, opening hook, and silence cuts.",
+      episodeTitle: "S3 Glacier Savings",
+      zoomCues: [{ atSeconds: 14, durationSeconds: 3, scale: 1.18 }],
+      retentionHooks: [
+        {
+          kind: "re-hook",
+          headline: "70% Cheaper Storage",
+          atSeconds: 22,
+          durationSeconds: 3.5,
+          style: "alert",
+        },
+      ],
+    },
+    req
+  );
+
+  // Duration reduced from 60s by 2s cut -> 58s
+  assert.equal(plan.videoDurationSeconds, 58);
+  assert.equal(plan.trimSilenceAndFillers, true);
+  assert.equal(plan.cuts?.length, 1);
+  // Subtitle at 14s shifted by 2s -> 12s
+  assert.equal(plan.subtitles?.[0].startSeconds, 12);
+  // Zoom cue shifted from 14s -> 12s
+  assert.equal(plan.zoomCues?.[0].atSeconds, 12);
+  // Opening hook injected cleanly
+  assert.ok(
+    plan.retentionHooks?.some(
+      (h) => h.headline === "Stop overpaying for cold S3 storage!"
+    )
+  );
+
+  // Frame 30 (1.0s): Opening hook + translucent TitleCard scrim render over video
+  const htmlFrame30 = renderRemotion(
+    React.createElement(AdaptiveVideoOverlay, {
+      videoSrc: "test-video.mp4",
+      aiEditPlan: plan,
+    }),
+    "RetentionTest30",
+    30,
+    1740
+  );
+  assert.ok(htmlFrame30.includes("Stop overpaying for cold S3 storage!"));
+  assert.ok(htmlFrame30.includes("rgba(8, 13, 26, 0.56)"));
+  // Frame 420 (14s -> zoom cue active at 12s..15s): scale transform present
+  const htmlFrame420 = renderRemotion(
+    React.createElement(AdaptiveVideoOverlay, {
+      videoSrc: "test-video.mp4",
+      aiEditPlan: plan,
+    }),
+    "RetentionTest420",
+    420,
+    1740
+  );
+  assert.ok(htmlFrame420.includes("scale("));
 });
 

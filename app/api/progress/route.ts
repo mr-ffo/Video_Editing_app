@@ -88,7 +88,8 @@ export async function GET(request: Request) {
       typeof e === "string" ? e : (e as { message?: string })?.message || JSON.stringify(e)
     );
 
-    let downloadOutputUrl = progress.outputFile;
+    let publicOutputUrl = progress.outputFile;
+    let downloadUrl = progress.outputFile;
     if (progress.done && progress.outputFile) {
       const objectKey =
         (typeof progress.outKey === "string" && progress.outKey.trim()
@@ -96,6 +97,8 @@ export async function GET(request: Request) {
           : null) || extractS3KeyFromOutputUrl(progress.outputFile, resolvedBucket);
 
       if (objectKey) {
+        publicOutputUrl = `https://${resolvedBucket}.s3.${config.region}.amazonaws.com/${objectKey}`;
+        downloadUrl = publicOutputUrl;
         try {
           const s3 = new S3Client({
             region: config.region,
@@ -111,9 +114,9 @@ export async function GET(request: Request) {
             Key: objectKey,
             ResponseContentDisposition: `attachment; filename="${safeFileName}"`,
           });
-          downloadOutputUrl = await getSignedUrl(s3, getCmd, { expiresIn: 3600 });
+          downloadUrl = await getSignedUrl(s3, getCmd, { expiresIn: 3600 });
         } catch {
-          // Fallback to raw outputFile if presigning fails
+          // Fallback to public URL if presigning fails
         }
       }
     }
@@ -121,7 +124,8 @@ export async function GET(request: Request) {
     return NextResponse.json({
       done: progress.done,
       overallProgress: progress.overallProgress,
-      outputFile: downloadOutputUrl,
+      outputFile: publicOutputUrl,
+      downloadUrl,
       fatalErrorEncountered: progress.fatalErrorEncountered,
       errors: formattedErrors,
       chunks: progress.chunks,

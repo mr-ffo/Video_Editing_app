@@ -80,6 +80,82 @@ export const detectSilenceAndFillers = (
 };
 
 /**
+ * Normalizes and merges overlapping or adjacent CutRegion intervals in frame coordinates.
+ */
+export const normalizeCutIntervals = (
+  totalDurationFrames: number,
+  cuts: CutRegion[] = [],
+  fps: number = 30
+): Array<{ start: number; end: number }> => {
+  const normalizedCuts = cuts
+    .map((c) => ({
+      start: c.startFrame ?? Math.round((c.startSeconds ?? 0) * fps),
+      end: c.endFrame ?? Math.round((c.endSeconds ?? 0) * fps),
+    }))
+    .filter((c) => c.end > c.start && c.start < totalDurationFrames)
+    .sort((a, b) => a.start - b.start);
+
+  const mergedCuts: Array<{ start: number; end: number }> = [];
+  for (const cut of normalizedCuts) {
+    const clampedEnd = Math.min(totalDurationFrames, cut.end);
+    const clampedStart = Math.max(0, cut.start);
+    if (clampedEnd <= clampedStart) continue;
+
+    const prev = mergedCuts[mergedCuts.length - 1];
+    if (!prev) {
+      mergedCuts.push({ start: clampedStart, end: clampedEnd });
+    } else if (clampedStart <= prev.end) {
+      prev.end = Math.max(prev.end, clampedEnd);
+    } else {
+      mergedCuts.push({ start: clampedStart, end: clampedEnd });
+    }
+  }
+  return mergedCuts;
+};
+
+/**
+ * Computes total seconds removed by merged CutRegions up to maxSourceSeconds.
+ */
+export const calculateRemovedSeconds = (
+  cuts: CutRegion[] = [],
+  maxSourceSeconds: number = 1800,
+  fps: number = 30
+): number => {
+  if (!cuts || cuts.length === 0) return 0;
+  const maxFrames = Math.max(1, Math.round(maxSourceSeconds * fps));
+  const merged = normalizeCutIntervals(maxFrames, cuts, fps);
+  const removedFrames = merged.reduce((acc, c) => acc + (c.end - c.start), 0);
+  return Number((removedFrames / fps).toFixed(2));
+};
+
+/**
+ * Remaps a source video timestamp (in seconds) to the output timeline timestamp
+ * after Silence/Filler CutRegions are spliced out by SmartVideo.
+ */
+export const remapSecondsForCuts = (
+  sourceSeconds: number,
+  cuts: CutRegion[] = [],
+  maxSourceSeconds: number = 1800,
+  fps: number = 30
+): number => {
+  if (!cuts || cuts.length === 0) return sourceSeconds;
+  const maxFrames = Math.max(1, Math.round(maxSourceSeconds * fps));
+  const merged = normalizeCutIntervals(maxFrames, cuts, fps);
+  const targetFrame = Math.max(0, Math.round(sourceSeconds * fps));
+
+  let removedFrames = 0;
+  for (const c of merged) {
+    if (targetFrame >= c.end) {
+      removedFrames += c.end - c.start;
+    } else if (targetFrame > c.start) {
+      removedFrames += targetFrame - c.start;
+    }
+  }
+
+  return Number((Math.max(0, targetFrame - removedFrames) / fps).toFixed(2));
+};
+
+/**
  * Inverts an array of cut regions against the total video duration to produce
  * the clean, kept SpeechSegment intervals for Remotion's <Series> splicing.
  * Optionally alternates punch-in scale (1.0x vs 1.06x) across cuts to disguise jump cuts.
@@ -102,28 +178,7 @@ export const calculateSpeechSegments = (
     ];
   }
 
-  // Normalize all cut intervals to frames
-  const normalizedCuts = cuts
-    .map((c) => ({
-      start: c.startFrame ?? Math.round((c.startSeconds ?? 0) * fps),
-      end: c.endFrame ?? Math.round((c.endSeconds ?? 0) * fps),
-    }))
-    .filter((c) => c.end > c.start && c.start < totalDurationFrames)
-    .sort((a, b) => a.start - b.start);
-
-  // Merge overlapping or adjacent cuts
-  const mergedCuts: Array<{ start: number; end: number }> = [];
-  for (const cut of normalizedCuts) {
-    const prev = mergedCuts[mergedCuts.length - 1];
-    if (!prev) {
-      mergedCuts.push({ ...cut });
-    } else if (cut.start <= prev.end) {
-      prev.end = Math.max(prev.end, cut.end);
-    } else {
-      mergedCuts.push({ ...cut });
-    }
-  }
-
+  const mergedCuts = normalizeCutIntervals(totalDurationFrames, cuts, fps);
   const segments: SpeechSegment[] = [];
   let currentFrame = 0;
   let segmentIndex = 0;

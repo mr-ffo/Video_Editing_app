@@ -10,10 +10,12 @@ import { theme } from "./theme";
 
 export type TitleCardProps = {
   title?: string;
+  transparent?: boolean;
 };
 
 export const TitleCard: React.FC<TitleCardProps> = ({
   title = "Behind The Cloud",
+  transparent = false,
 }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
@@ -76,8 +78,13 @@ export const TitleCard: React.FC<TitleCardProps> = ({
   return (
     <AbsoluteFill
       style={{
-        backgroundColor: theme.colors.background,
-        backgroundImage: `radial-gradient(circle at 50% 50%, rgba(37, 99, 235, 0.18) 0%, ${theme.colors.background} 70%)`,
+        backgroundColor: transparent
+          ? "rgba(8, 13, 26, 0.56)"
+          : theme.colors.background,
+        backgroundImage: transparent
+          ? "radial-gradient(circle at 50% 50%, rgba(37, 99, 235, 0.22) 0%, rgba(8, 13, 26, 0.65) 75%)"
+          : `radial-gradient(circle at 50% 50%, rgba(37, 99, 235, 0.18) 0%, ${theme.colors.background} 70%)`,
+        backdropFilter: transparent ? "blur(6px)" : undefined,
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",

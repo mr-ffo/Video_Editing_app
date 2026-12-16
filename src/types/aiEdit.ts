@@ -2,6 +2,7 @@ import type { AspectRatio } from "./scene";
 import type { KeywordCue } from "./callout";
 import type { DiagramConfig } from "./diagram";
 import type { SplitScreenInterval } from "./timeline";
+import type { CutRegion } from "./video";
 
 export type MediaPopupKind = "image" | "video";
 
@@ -95,6 +96,57 @@ export interface SubtitleSegment {
   text: string;
 }
 
+export interface KeywordPopupRequest {
+  id: string;
+  keyword: string;
+  captionId?: string;
+  atSeconds: number;
+  mediaPreference: "image" | "video" | "auto";
+  prompt?: string;
+  assetId?: string;
+}
+
+export interface ZoomCue {
+  id: string;
+  atSeconds: number;
+  durationSeconds: number;
+  scale: number;
+  focusX?: number;
+  focusY?: number;
+  reason?: string;
+}
+
+export interface RetentionHookCue {
+  id: string;
+  kind: "opening-hook" | "re-hook";
+  headline: string;
+  subtext?: string;
+  atSeconds: number;
+  durationSeconds: number;
+  style?: "banner" | "question" | "alert";
+}
+
+export interface OpeningHookOption {
+  style: string;
+  line: string;
+}
+
+export interface HookAnalysisResult {
+  openingLines: OpeningHookOption[];
+  reHooks: Array<{
+    atSeconds: number;
+    headline: string;
+    subtext?: string;
+    reason: string;
+  }>;
+  crazyEditIdeas: Array<{
+    title: string;
+    description: string;
+    atSeconds: number;
+  }>;
+  modelUsed: string;
+}
+
 export interface AiEditPlan {
   summary: string;
   episodeTitle: string;
@@ -106,6 +158,10 @@ export interface AiEditPlan {
   keywordCues: KeywordCue[];
   subtitlesEnabled?: boolean;
   subtitles?: SubtitleSegment[];
+  zoomCues?: ZoomCue[];
+  retentionHooks?: RetentionHookCue[];
+  cuts?: CutRegion[];
+  trimSilenceAndFillers?: boolean;
   diagram?: AiDiagramOverlay;
   metrics?: AiMetricsOverlay;
   terminal?: AiTerminalOverlay;
@@ -119,6 +175,7 @@ export interface AiEditRequest {
   speakerRole: string;
   videoTopic: string;
   videoTitle?: string;
+  openingHookText?: string;
   videoDurationSeconds: number;
   aspectRatio: AspectRatio;
   mediaAssets: Array<{
@@ -127,8 +184,13 @@ export interface AiEditRequest {
     fileName: string;
     userNote?: string;
   }>;
+  selectedKeywords?: KeywordPopupRequest[];
   additionalPopupNotes?: string;
   revisionInstruction?: string;
   previousPlan?: AiEditPlan;
   transcript?: SubtitleSegment[];
+  detectedCuts?: CutRegion[];
+  trimSilenceAndFillers?: boolean;
+  enableAutoZoom?: boolean;
+  enableRetentionHooks?: boolean;
 }

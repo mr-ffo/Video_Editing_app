@@ -106,19 +106,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const { segments, modelUsed } = await transcribeAudioWithGemini(
-      {
-        audioBase64,
-        mimeType,
-        videoDurationSeconds,
-        videoTopic,
-      },
-      apiKey
-    );
+    const { segments, cuts, suggestedKeywords, modelUsed } =
+      await transcribeAudioWithGemini(
+        {
+          audioBase64,
+          mimeType,
+          videoDurationSeconds,
+          videoTopic,
+        },
+        apiKey
+      );
 
     return NextResponse.json({
       success: true,
       segments,
+      cuts,
+      suggestedKeywords,
       modelUsed,
     });
   } catch (err: unknown) {
