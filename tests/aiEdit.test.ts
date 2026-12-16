@@ -8,6 +8,7 @@ import {
   formatTranscriptForPrompt,
   sanitizeCuts,
   sanitizeSubtitles,
+  sanitizeSuggestedKeywords,
 } from "../src/lib/geminiTranscriber";
 import {
   calculateRemovedSeconds,
@@ -19,9 +20,11 @@ import { AdaptiveVideoOverlay } from "../src/compositions/AdaptiveVideoOverlay";
 import type { AiEditRequest } from "../src/types/aiEdit";
 import {
   createGuidedProject,
+  findReusableVisualForKeyword,
   GUIDED_PROJECTS_STORAGE_KEY,
   loadGuidedProjectsFromStorage,
   sanitizeGuidedProjectForStorage,
+  saveAiVisualToCache,
   saveGuidedProjectsToStorage,
   upsertGuidedProject,
 } from "../src/lib/guidedProjectStorage";
@@ -634,5 +637,105 @@ test("saveGuidedProjectsToStorage and loadGuidedProjectsFromStorage persist mult
     }
   }
 });
+
+test("sanitizeSuggestedKeywords clamps timestamps, deduplicates close repeats, and defaults mediaPreference", () => {
+  const cleaned = sanitizeSuggestedKeywords(
+    [
+      { keyword: "  S3 Glacier ", atSeconds: 12.44, mediaPreference: "image", reason: "Cold storage visual" },
+      { keyword: "S3 Glacier", atSeconds: 13.1, mediaPreference: "image" },
+      { keyword: "AWS Lambda", atSeconds: 999, mediaPreference: "unknown" },
+    ],
+    60
+  );
+
+  assert.equal(cleaned.length, 2);
+  assert.equal(cleaned[0].keyword, "S3 Glacier");
+  assert.equal(cleaned[0].atSeconds, 12.4);
+  assert.equal(cleaned[0].reason, "Cold storage visual");
+  assert.equal(cleaned[1].keyword, "AWS Lambda");
+  assert.equal(cleaned[1].atSeconds, 59);
+  assert.equal(cleaned[1].mediaPreference, "image");
+});
+
+test("saveAiVisualToCache & findReusableVisualForKeyword reuse project and cached visuals without regenerating", () => {
+  const originalWindow = (globalThis as { window?: unknown }).window;
+  const store = new Map<string, string>();
+
+  (globalThis as { window: unknown }).window = {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, val: string) => {
+        store.set(key, val);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    },
+  };
+
+  try {
+    const svgAsset = {
+      id: "ai-svg-1",
+      kind: "image" as const,
+      src: "data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E",
+      fileName: "s3-glacier.svg",
+      sourceKeyword: "S3 Glacier",
+      aiGenerated: true,
+    };
+
+    // Reuses from project assets first
+    const matchInProj = findReusableVisualForKeyword("s3 glacier", [svgAsset]);
+    assert.ok(matchInProj);
+    assert.equal(matchInProj.source, "project");
+    assert.equal(matchInProj.asset.id, "ai-svg-1");
+
+    // Save to global AI visual cache and look up cleanly from an empty project
+    saveAiVisualToCache(svgAsset, "S3 Glacier");
+    const matchInCache = findReusableVisualForKeyword("S3 Glacier", []);
+    assert.ok(matchInCache);
+    assert.equal(matchInCache.source, "cache");
+    assert.equal(matchInCache.asset.src, svgAsset.src);
+  } finally {
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window: unknown }).window = originalWindow;
+    }
+  }
+});
+
+test("sanitizeAiEditPlan allows reusing a saved asset at distinct timestamps >= 8s apart", () => {
+  const plan = sanitizeAiEditPlan(
+    {
+      episodeTitle: "S3 Storage Classes",
+      mediaPopups: [
+        { assetId: "asset-glacier", atSeconds: 8, durationSeconds: 4 },
+        { assetId: "asset-glacier", atSeconds: 42, durationSeconds: 4 },
+      ],
+    },
+    {
+      speakerName: "Favour",
+      speakerRole: "Cloud Engineer",
+      videoTopic: "S3 Storage",
+      videoDurationSeconds: 90,
+      aspectRatio: "16:9",
+      mediaAssets: [
+        {
+          id: "asset-glacier",
+          kind: "image",
+          s3Key: "uploads/glacier.svg",
+          fileName: "glacier.svg",
+        },
+      ],
+    },
+    { "asset-glacier": "https://cdn.example.com/glacier.svg" }
+  );
+
+  assert.equal(plan.mediaPopups.length, 2);
+  assert.equal(plan.mediaPopups[0].atSeconds, 8);
+  assert.equal(plan.mediaPopups[1].atSeconds, 42);
+  assert.equal(plan.mediaPopups[1].s3Key, "uploads/glacier.svg");
+});
+
 
 

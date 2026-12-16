@@ -85,9 +85,10 @@ export function sanitizeAiEditPlan(
   );
   const lowerDur = clamp(Number(rawSpeaker.durationSeconds ?? 5), 2, Math.min(10, totalSec));
 
-  // 3. Media Popups (strictly grounded in the user's real uploaded assets!)
+  // 3. Media Popups (grounded in uploaded/cached assets, allowing reuse at distinct timestamps)
   const rawPopups = Array.isArray(raw.mediaPopups) ? raw.mediaPopups : [];
-  const usedAssetIds = new Set<string>();
+  const placedAssetIds = new Set<string>();
+  const placedMoments: Array<{ assetId: string; atSeconds: number }> = [];
   const mediaPopups: MediaPopupCue[] = [];
 
   for (let i = 0; i < rawPopups.length; i++) {
@@ -95,10 +96,11 @@ export function sanitizeAiEditPlan(
     const assetId = typeof item.assetId === "string" ? item.assetId : "";
     const matchedAsset =
       request.mediaAssets.find((a) => a.id === assetId) ||
-      request.mediaAssets[i];
+      (!placedAssetIds.has(request.mediaAssets[i]?.id || "")
+        ? request.mediaAssets[i]
+        : undefined);
 
-    if (!matchedAsset || usedAssetIds.has(matchedAsset.id)) continue;
-    usedAssetIds.add(matchedAsset.id);
+    if (!matchedAsset) continue;
 
     const layout = VALID_LAYOUTS.includes(item.layout as MediaPopupLayout)
       ? (item.layout as MediaPopupLayout)
@@ -121,11 +123,27 @@ export function sanitizeAiEditPlan(
       Math.max(1.5, totalSec - atSeconds)
     );
 
+    const tooCloseDuplicate = placedMoments.some(
+      (m) => m.assetId === matchedAsset.id && Math.abs(m.atSeconds - atSeconds) < 8
+    );
+    if (tooCloseDuplicate) continue;
+
+    placedAssetIds.add(matchedAsset.id);
+    placedMoments.push({ assetId: matchedAsset.id, atSeconds });
+
+    const occurrenceCount = placedMoments.filter(
+      (m) => m.assetId === matchedAsset.id
+    ).length;
+
     mediaPopups.push({
-      id: `popup-${matchedAsset.id}`,
+      id:
+        occurrenceCount > 1
+          ? `popup-${matchedAsset.id}-${occurrenceCount}`
+          : `popup-${matchedAsset.id}`,
       assetId: matchedAsset.id,
       kind: matchedAsset.kind,
       src: assetSrcMap[matchedAsset.id] || "",
+      s3Key: matchedAsset.s3Key,
       fileName: matchedAsset.fileName,
       caption:
         typeof item.caption === "string" && item.caption.trim()
@@ -141,7 +159,7 @@ export function sanitizeAiEditPlan(
   }
 
   // Ensure any uploaded asset Gemini didn't include still gets scheduled cleanly
-  const unplacedAssets = request.mediaAssets.filter((a) => !usedAssetIds.has(a.id));
+  const unplacedAssets = request.mediaAssets.filter((a) => !placedAssetIds.has(a.id));
   unplacedAssets.forEach((asset, idx) => {
     const spreadStart = clamp(
       (totalSec / (request.mediaAssets.length + 1)) * (mediaPopups.length + idx + 1),
@@ -153,6 +171,7 @@ export function sanitizeAiEditPlan(
       assetId: asset.id,
       kind: asset.kind,
       src: assetSrcMap[asset.id] || "",
+      s3Key: asset.s3Key,
       fileName: asset.fileName,
       caption: asset.userNote?.trim() || undefined,
       atSeconds: Number(spreadStart.toFixed(1)),

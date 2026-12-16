@@ -39,6 +39,7 @@ export interface GuidedProject {
     keyword: string;
     atSeconds: number;
     mediaPreference: "image" | "video" | "auto";
+    reason?: string;
   }>;
   selectedKeywords: KeywordPopupRequest[];
   detectedCuts: GuidedCutItem[];
@@ -248,3 +249,162 @@ export function upsertGuidedProject(
   if (!exists) return [updated, ...projects];
   return projects.map((p) => (p.id === updated.id ? updated : p));
 }
+
+// ============================================================================
+// Reusable AI Visual Cache (saved alongside subtitles so AI never repeats work)
+// ============================================================================
+
+export const SAVED_AI_VISUALS_STORAGE_KEY = "syntax_ops_saved_ai_visuals_v1";
+
+export interface SavedAiVisualEntry {
+  id: string;
+  keywordKey: string;
+  displayLabel: string;
+  promptText: string;
+  fileName: string;
+  kind: MediaPopupAsset["kind"];
+  src: string;
+  s3Key?: string;
+  updatedAt: string;
+}
+
+export function normalizeKeywordKey(input: string): string {
+  return input
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function doesAssetMatchKeyword(
+  asset: MediaPopupAsset,
+  normKw: string
+): boolean {
+  if (!normKw) return false;
+  if (asset.sourceKeyword && normalizeKeywordKey(asset.sourceKeyword) === normKw) {
+    return true;
+  }
+  const normNote = normalizeKeywordKey(asset.userNote || "");
+  if (normNote && (normNote === normKw || normNote.includes(normKw))) {
+    return true;
+  }
+  const normFile = normalizeKeywordKey(
+    asset.fileName.replace(/\.[^.]+$/, "")
+  );
+  if (normKw.length >= 3 && normFile.includes(normKw)) {
+    return true;
+  }
+  return false;
+}
+
+export function loadSavedAiVisuals(): SavedAiVisualEntry[] {
+  if (typeof window === "undefined" || !window.localStorage) return [];
+  try {
+    const raw = window.localStorage.getItem(SAVED_AI_VISUALS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is SavedAiVisualEntry =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof item.keywordKey === "string" &&
+        (typeof item.s3Key === "string" ||
+          (typeof item.src === "string" && item.src.length > 0))
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveAiVisualToCache(
+  asset: MediaPopupAsset,
+  keywordOrPrompt?: string
+): void {
+  if (typeof window === "undefined" || !window.localStorage) return;
+  const label = (keywordOrPrompt || asset.sourceKeyword || asset.userNote || asset.fileName).trim();
+  const keywordKey = normalizeKeywordKey(label);
+  if (!keywordKey) return;
+
+  // Persist SVG inline or S3 key + small raster fallback (avoid blowing localStorage quota)
+  const isSvg = asset.src.startsWith("data:image/svg+xml");
+  const isSafeUrl = asset.src.startsWith("https://");
+  const isSmallData =
+    asset.src.startsWith("data:image/") && asset.src.length <= 120_000;
+
+  let persistedSrc = "";
+  if (isSvg || isSafeUrl) {
+    persistedSrc = asset.src;
+  } else if (!asset.s3Key && isSmallData) {
+    persistedSrc = asset.src;
+  }
+
+  if (!persistedSrc && !asset.s3Key) return;
+
+  const entry: SavedAiVisualEntry = {
+    id: asset.id,
+    keywordKey,
+    displayLabel: label,
+    promptText: asset.userNote || label,
+    fileName: asset.fileName,
+    kind: asset.kind,
+    src: persistedSrc,
+    s3Key: asset.s3Key,
+    updatedAt: new Date().toISOString(),
+  };
+
+  try {
+    const existing = loadSavedAiVisuals().filter(
+      (e) => e.keywordKey !== keywordKey && e.id !== entry.id
+    );
+    const next = [entry, ...existing].slice(0, 40);
+    window.localStorage.setItem(
+      SAVED_AI_VISUALS_STORAGE_KEY,
+      JSON.stringify(next)
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function findReusableVisualForKeyword(
+  keyword: string,
+  projectAssets: MediaPopupAsset[]
+): { source: "project" | "cache"; asset: MediaPopupAsset } | null {
+  const normKw = normalizeKeywordKey(keyword);
+  if (!normKw) return null;
+
+  // 1. Check current project's saved assets alongside subtitles
+  const inProject = projectAssets.find(
+    (a) =>
+      (Boolean(a.src) || Boolean(a.s3Key)) &&
+      doesAssetMatchKeyword(a, normKw)
+  );
+  if (inProject) {
+    return { source: "project", asset: inProject };
+  }
+
+  // 2. Check cross-project saved AI visual cache
+  const cachedList = loadSavedAiVisuals();
+  const inCache = cachedList.find(
+    (c) =>
+      c.keywordKey === normKw ||
+      (normKw.length >= 3 && c.keywordKey.includes(normKw)) ||
+      (c.keywordKey.length >= 3 && normKw.includes(c.keywordKey))
+  );
+  if (inCache) {
+    const restoredAsset: MediaPopupAsset = {
+      id: inCache.id.startsWith("reused-") ? inCache.id : `reused-${inCache.id}`,
+      kind: inCache.kind,
+      src: inCache.src,
+      s3Key: inCache.s3Key,
+      fileName: inCache.fileName,
+      userNote: `Saved visual for "${keyword}"`,
+      sourceKeyword: keyword,
+      aiGenerated: true,
+    };
+    return { source: "cache", asset: restoredAsset };
+  }
+
+  return null;
+}
+

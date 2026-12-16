@@ -24,7 +24,9 @@ import {
 } from "../../src/lib/browserUpload";
 import {
   createGuidedProject,
+  findReusableVisualForKeyword,
   loadGuidedProjectsFromStorage,
+  saveAiVisualToCache,
   saveGuidedProjectsToStorage,
   upsertGuidedProject,
   type GuidedProject,
@@ -127,12 +129,18 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
   // Step 2: Captions, Selected Pop-Up Keywords & Detected Cuts
   const [isTranscribing, setIsTranscribing] = useState<boolean>(false);
+  const [isAnalyzingCaptions, setIsAnalyzingCaptions] = useState<boolean>(false);
   const [transcript, setTranscript] = useState<SubtitleSegment[]>([]);
   const [transcriptVideoUrl, setTranscriptVideoUrl] = useState<string | null>(null);
   const [transcriptNotice, setTranscriptNotice] = useState<string | null>(null);
   const [includeSubtitles, setIncludeSubtitles] = useState<boolean>(true);
   const [suggestedKeywords, setSuggestedKeywords] = useState<
-    Array<{ keyword: string; atSeconds: number; mediaPreference: "image" | "video" | "auto" }>
+    Array<{
+      keyword: string;
+      atSeconds: number;
+      mediaPreference: "image" | "video" | "auto";
+      reason?: string;
+    }>
   >([]);
   const [selectedKeywords, setSelectedKeywords] = useState<KeywordPopupRequest[]>([]);
   const [customKeywordInput, setCustomKeywordInput] = useState<string>("");
@@ -636,8 +644,22 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         }))
       );
 
+      if (
+        typeof transData.inferredTopic === "string" &&
+        transData.inferredTopic.trim() &&
+        !videoTopic.trim()
+      ) {
+        setVideoTopic(transData.inferredTopic.trim());
+      }
+
       if (Array.isArray(transData.suggestedKeywords)) {
         setSuggestedKeywords(transData.suggestedKeywords);
+        await applyAiKeywordSuggestions(transData.suggestedKeywords, segs);
+        if (segs.length > 0 && transData.suggestedKeywords.length > 0) {
+          setTranscriptNotice(
+            `✨ AI read your video and auto-selected ${transData.suggestedKeywords.length} keyword(s) for visual pop-ups. Tap any word below to adjust.`
+          );
+        }
       }
 
       if (segs.length === 0) {
@@ -654,6 +676,143 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       setStep(2);
     } finally {
       setIsTranscribing(false);
+    }
+  };
+
+  const applyAiKeywordSuggestions = async (
+    suggestions: Array<{
+      keyword: string;
+      atSeconds: number;
+      mediaPreference: "image" | "video" | "auto";
+      reason?: string;
+    }>,
+    segments: SubtitleSegment[]
+  ) => {
+    if (!Array.isArray(suggestions) || suggestions.length === 0) return;
+
+    const workingAssets = [...mediaAssets];
+    const cacheKeysToHydrate: string[] = [];
+    const additions: KeywordPopupRequest[] = [];
+
+    for (let idx = 0; idx < suggestions.length; idx++) {
+      const sk = suggestions[idx];
+      const norm = sk.keyword.trim().toLowerCase();
+      if (!norm) continue;
+
+      const matchingSeg =
+        segments.find(
+          (s) =>
+            s.text.toLowerCase().includes(norm) &&
+            Math.abs(s.startSeconds - sk.atSeconds) <= 8
+        ) || segments.find((s) => s.text.toLowerCase().includes(norm));
+
+      const reusable = findReusableVisualForKeyword(sk.keyword, workingAssets);
+      let linkedAssetId: string | undefined = undefined;
+      if (reusable) {
+        linkedAssetId = reusable.asset.id;
+        if (!workingAssets.some((a) => a.id === reusable.asset.id)) {
+          workingAssets.push(reusable.asset);
+          if (reusable.asset.s3Key && !reusable.asset.src) {
+            cacheKeysToHydrate.push(reusable.asset.s3Key);
+          }
+        }
+      }
+
+      additions.push({
+        id: `kw-auto-${Date.now()}-${idx}`,
+        keyword: sk.keyword.trim(),
+        captionId: matchingSeg?.id,
+        atSeconds: Number(sk.atSeconds.toFixed(1)),
+        mediaPreference: sk.mediaPreference || "image",
+        assetId: linkedAssetId,
+        reason: sk.reason,
+      });
+    }
+
+    if (cacheKeysToHydrate.length > 0) {
+      try {
+        const urls = await refreshS3MediaUrls(cacheKeysToHydrate);
+        for (let i = 0; i < workingAssets.length; i++) {
+          const a = workingAssets[i];
+          if (a.s3Key && urls[a.s3Key] && !a.src) {
+            workingAssets[i] = { ...a, src: urls[a.s3Key] };
+          }
+        }
+      } catch {
+        // non-fatal; hydrated on export
+      }
+    }
+
+    if (workingAssets.length !== mediaAssets.length) {
+      setMediaAssets(workingAssets);
+    }
+
+    setSelectedKeywords((prev) => {
+      const merged = [...prev];
+      for (const item of additions) {
+        const alreadyPicked = merged.some(
+          (existing) =>
+            existing.keyword.toLowerCase() === item.keyword.toLowerCase() &&
+            Math.abs(existing.atSeconds - item.atSeconds) < 4
+        );
+        if (!alreadyPicked) {
+          merged.push(item);
+        }
+      }
+      return merged;
+    });
+  };
+
+  const handleAnalyzeCaptionsForKeywords = async () => {
+    if (transcript.length === 0) {
+      setAiError("Add or extract at least one caption line first.");
+      return;
+    }
+    setIsAnalyzingCaptions(true);
+    setAiError(null);
+    setTranscriptNotice(null);
+
+    try {
+      const res = await fetch("/api/ai-analyze-captions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transcript,
+          videoDurationSeconds,
+          videoTopic: videoTopic.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to analyze captions.");
+      }
+
+      if (typeof data.inferredTopic === "string" && data.inferredTopic.trim()) {
+        setVideoTopic(data.inferredTopic.trim());
+      }
+      if (
+        typeof data.suggestedTitle === "string" &&
+        data.suggestedTitle.trim() &&
+        !videoTitle.trim()
+      ) {
+        setVideoTitle(data.suggestedTitle.trim());
+      }
+
+      const suggestions = Array.isArray(data.suggestedKeywords)
+        ? data.suggestedKeywords
+        : [];
+      setSuggestedKeywords(suggestions);
+      await applyAiKeywordSuggestions(suggestions, transcript);
+
+      setTranscriptNotice(
+        `✨ Gemini read your captions, understood the topic, and auto-selected ${suggestions.length} visual pop-up word(s) (reusing any saved images).`
+      );
+    } catch (err: unknown) {
+      setAiError(
+        err instanceof Error ? err.message : "Failed to analyze captions."
+      );
+    } finally {
+      setIsAnalyzingCaptions(false);
     }
   };
 
@@ -822,8 +981,30 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
   const generateSingleVisualAsset = async (
     promptText: string,
-    userNote?: string
+    userNote?: string,
+    sourceKeyword?: string,
+    poolAssets?: MediaPopupAsset[]
   ): Promise<MediaPopupAsset | null> => {
+    const lookupKey = sourceKeyword || promptText;
+    const reusable = findReusableVisualForKeyword(
+      lookupKey,
+      poolAssets || mediaAssets
+    );
+    if (reusable) {
+      let reusedAsset = reusable.asset;
+      if (reusedAsset.s3Key && !reusedAsset.src) {
+        try {
+          const urls = await refreshS3MediaUrls([reusedAsset.s3Key]);
+          if (urls[reusedAsset.s3Key]) {
+            reusedAsset = { ...reusedAsset, src: urls[reusedAsset.s3Key] };
+          }
+        } catch {
+          // ExportModal refreshes s3Key on render as fallback
+        }
+      }
+      return reusedAsset;
+    }
+
     const res = await fetch("/api/ai-generate-visual", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -844,6 +1025,8 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     let asset: MediaPopupAsset = {
       ...(data.asset as MediaPopupAsset),
       userNote: userNote || promptText,
+      sourceKeyword: sourceKeyword || promptText,
+      aiGenerated: true,
     };
 
     if (
@@ -858,6 +1041,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       }
     }
 
+    saveAiVisualToCache(asset, sourceKeyword || promptText);
     return asset;
   };
 
@@ -868,9 +1052,12 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     setAiVisualNotice(null);
 
     try {
-      const created = await generateSingleVisualAsset(aiVisualPrompt.trim());
+      const promptText = aiVisualPrompt.trim();
+      const created = await generateSingleVisualAsset(promptText, undefined, promptText);
       if (created) {
-        setMediaAssets((prev) => [...prev, created]);
+        setMediaAssets((prev) =>
+          prev.some((a) => a.id === created.id) ? prev : [...prev, created]
+        );
         setAiVisualPrompt("");
       }
     } catch (err: unknown) {
@@ -883,33 +1070,58 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   const generateVisualsForUnmatchedKeywords = async (
     currentKeywords: KeywordPopupRequest[],
     currentAssets: MediaPopupAsset[],
-    maxToGenerate = 4
+    maxNewToGenerate = 6
   ): Promise<{
     updatedKeywords: KeywordPopupRequest[];
     updatedAssets: MediaPopupAsset[];
   }> => {
-    const unmatched = currentKeywords
-      .filter((kw) => !kw.assetId && kw.mediaPreference !== "video")
-      .slice(0, maxToGenerate);
-
-    if (unmatched.length === 0) {
-      return { updatedKeywords: currentKeywords, updatedAssets: currentAssets };
-    }
-
     const nextAssets = [...currentAssets];
     const nextKeywords = [...currentKeywords];
+    let newGeneratedCount = 0;
 
-    for (const kw of unmatched) {
+    for (let i = 0; i < nextKeywords.length; i++) {
+      const kw = nextKeywords[i];
+      if (kw.assetId || kw.mediaPreference === "video") continue;
+
+      // 1. Check saved project assets & cross-project AI visual cache first
+      const reusable = findReusableVisualForKeyword(kw.keyword, nextAssets);
+      if (reusable) {
+        let reusedAsset = reusable.asset;
+        if (reusedAsset.s3Key && !reusedAsset.src) {
+          try {
+            const urls = await refreshS3MediaUrls([reusedAsset.s3Key]);
+            if (urls[reusedAsset.s3Key]) {
+              reusedAsset = { ...reusedAsset, src: urls[reusedAsset.s3Key] };
+            }
+          } catch {
+            // fallback handled cleanly on render
+          }
+        }
+        if (!nextAssets.some((a) => a.id === reusedAsset.id)) {
+          nextAssets.push(reusedAsset);
+        }
+        nextKeywords[i] = { ...kw, assetId: reusedAsset.id };
+        continue;
+      }
+
+      if (newGeneratedCount >= maxNewToGenerate) continue;
+
+      // 2. Generate brand new visual once and save alongside subtitles/cache
       try {
         const promptText = `Clean, modern visual graphic / illustration for "${kw.keyword}"`;
         const noteText = `Show at ${kw.atSeconds}s for keyword "${kw.keyword}"`;
-        const created = await generateSingleVisualAsset(promptText, noteText);
+        const created = await generateSingleVisualAsset(
+          promptText,
+          noteText,
+          kw.keyword,
+          nextAssets
+        );
         if (created) {
-          nextAssets.push(created);
-          const idx = nextKeywords.findIndex((item) => item.id === kw.id);
-          if (idx >= 0) {
-            nextKeywords[idx] = { ...nextKeywords[idx], assetId: created.id };
+          if (!nextAssets.some((a) => a.id === created.id)) {
+            nextAssets.push(created);
+            newGeneratedCount += 1;
           }
+          nextKeywords[i] = { ...kw, assetId: created.id };
         }
       } catch {
         // Continue with remaining keywords if one visual generation fails
@@ -925,7 +1137,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     setAiVisualNotice(null);
     try {
       const { updatedKeywords, updatedAssets } =
-        await generateVisualsForUnmatchedKeywords(selectedKeywords, mediaAssets, 5);
+        await generateVisualsForUnmatchedKeywords(selectedKeywords, mediaAssets, 6);
       setSelectedKeywords(updatedKeywords);
       setMediaAssets(updatedAssets);
     } catch (err: unknown) {
@@ -970,12 +1182,12 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         ).length;
         if (unmatchedCount > 0) {
           setProcessingPhase(
-            `1/2 Creating AI visuals for ${Math.min(unmatchedCount, 3)} caption keyword(s)...`
+            `1/2 Linking saved visuals & preparing graphics for ${unmatchedCount} keyword(s)...`
           );
           const resGen = await generateVisualsForUnmatchedKeywords(
             workingKeywords,
             workingAssets,
-            3
+            6
           );
           workingKeywords = resGen.updatedKeywords;
           workingAssets = resGen.updatedAssets;
@@ -1932,20 +2144,32 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                   2. Edit Captions &amp; Pick Keywords for Pop-Ups
                 </h2>
                 <p className="text-xs text-slate-400 mt-1">
-                  Fix any word below, then <strong className="text-blue-300">click any word</strong> inside your captions to turn it into an image, video, or animated pop-up!
+                  AI reads your captions to pick words needing visual pop-ups automatically. Edit any line or <strong className="text-blue-300">click any word</strong> to customize.
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={isTranscribing}
-                onClick={() => {
-                  setTranscriptVideoUrl(null);
-                  extractCaptionsForCurrentVideo();
-                }}
-                className="rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
-              >
-                {isTranscribing ? "Transcribing..." : "↻ Re-extract Audio"}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isAnalyzingCaptions || isTranscribing || transcript.length === 0}
+                  onClick={handleAnalyzeCaptionsForKeywords}
+                  className="rounded-lg border border-indigo-500/40 bg-indigo-600/20 px-3 py-1.5 text-[11px] font-bold text-indigo-200 hover:bg-indigo-600/35 disabled:opacity-40 transition-colors cursor-pointer"
+                >
+                  {isAnalyzingCaptions
+                    ? "Reading Captions..."
+                    : "✨ AI Auto-Pick Keywords from Captions"}
+                </button>
+                <button
+                  type="button"
+                  disabled={isTranscribing}
+                  onClick={() => {
+                    setTranscriptVideoUrl(null);
+                    extractCaptionsForCurrentVideo();
+                  }}
+                  className="rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
+                >
+                  {isTranscribing ? "Transcribing..." : "↻ Re-extract Audio"}
+                </button>
+              </div>
             </div>
 
             {transcriptNotice && (
@@ -1954,11 +2178,18 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               </div>
             )}
 
-            {/* AI Suggested Visual Keywords */}
+            {videoTopic.trim() && (
+              <div className="rounded-xl border border-emerald-500/25 bg-emerald-950/20 px-3.5 py-2.5 text-xs text-emerald-200">
+                <span className="font-bold">🧠 AI Video Understanding:</span>{" "}
+                {videoTopic}
+              </div>
+            )}
+
+            {/* AI Suggested / Auto-Selected Visual Keywords */}
             {suggestedKeywords.length > 0 && (
               <div className="rounded-2xl border border-indigo-500/25 bg-indigo-950/20 p-3.5 space-y-2">
                 <p className="text-[11px] font-bold text-indigo-200">
-                  ✨ AI Suggested Keywords to Pop Up (click to select):
+                  ✨ AI Auto-Selected Words for Image Pop-Ups (click to toggle):
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {suggestedKeywords.map((sk, idx) => {
@@ -1969,6 +2200,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                       <button
                         key={`${sk.keyword}-${idx}`}
                         type="button"
+                        title={sk.reason || "Click to toggle this pop-up keyword"}
                         onClick={() =>
                           toggleCaptionKeyword(
                             sk.keyword,
@@ -2602,7 +2834,11 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                         </span>
                         {asset.s3Key ? (
                           <span className="ml-auto shrink-0 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                            ☁️ Saved
+                            {asset.aiGenerated ? "✨☁️ Saved AI" : "☁️ Saved"}
+                          </span>
+                        ) : asset.src.startsWith("data:image/svg+xml") || asset.aiGenerated ? (
+                          <span className="ml-auto shrink-0 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                            ✨ Saved AI
                           </span>
                         ) : asset.src.startsWith("blob:") ? (
                           <span className="ml-auto shrink-0 rounded-full bg-blue-500/15 border border-blue-500/30 px-2 py-0.5 text-[10px] font-semibold text-blue-300">

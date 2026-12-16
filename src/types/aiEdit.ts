@@ -22,6 +22,8 @@ export interface MediaPopupAsset {
   s3Key?: string;
   fileName: string;
   userNote?: string;
+  sourceKeyword?: string;
+  aiGenerated?: boolean;
 }
 
 export interface MediaPopupCue {
@@ -106,6 +108,7 @@ export interface KeywordPopupRequest {
   mediaPreference: "image" | "video" | "auto";
   prompt?: string;
   assetId?: string;
+  reason?: string;
 }
 
 export interface ZoomCue {
@@ -185,6 +188,7 @@ export interface AiEditRequest {
     kind: MediaPopupKind;
     fileName: string;
     userNote?: string;
+    s3Key?: string;
   }>;
   selectedKeywords?: KeywordPopupRequest[];
   additionalPopupNotes?: string;

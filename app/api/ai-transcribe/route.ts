@@ -156,7 +156,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { segments, cuts, suggestedKeywords, modelUsed } =
+    const { segments, cuts, suggestedKeywords, inferredTopic, modelUsed } =
       await transcribeAudioWithGemini(
         {
           audioBase64,
@@ -172,6 +172,7 @@ export async function POST(request: Request) {
       segments,
       cuts,
       suggestedKeywords,
+      inferredTopic,
       modelUsed,
     });
   } catch (err: unknown) {
