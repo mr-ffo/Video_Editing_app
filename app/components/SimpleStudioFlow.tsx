@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
 import { AdaptiveVideoOverlay } from "../../src/compositions/AdaptiveVideoOverlay";
 import type {
@@ -18,6 +18,17 @@ import {
 } from "../../src/lib/audioExtractor";
 import type { AspectRatio } from "../../src/types/scene";
 import { ASPECT_RATIOS } from "../../src/types/scene";
+import {
+  refreshS3MediaUrls,
+  uploadFileOrBlobToS3,
+} from "../../src/lib/browserUpload";
+import {
+  createGuidedProject,
+  loadGuidedProjectsFromStorage,
+  saveGuidedProjectsToStorage,
+  upsertGuidedProject,
+  type GuidedProject,
+} from "../../src/lib/guidedProjectStorage";
 import type { StudioConfig } from "./SidebarControls";
 
 const CREATOR_PROFILE_KEY = "syntax_ops_creator_profile_v1";
@@ -86,11 +97,27 @@ async function detectVideoMetadata(
 export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   onRequestExport,
 }) => {
+  // Saved Projects State
+  const [projects, setProjects] = useState<GuidedProject[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string>("");
+  const [projectName, setProjectName] = useState<string>("My First Video");
+  const [projectCreatedAt, setProjectCreatedAt] = useState<string>(() =>
+    new Date().toISOString()
+  );
+  const [hasHydratedProjects, setHasHydratedProjects] = useState<boolean>(false);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+
+  const projectsRef = useRef<GuidedProject[]>([]);
+  const activeProjectIdRef = useRef<string>("");
+  const isSwitchingProjectRef = useRef<boolean>(false);
+
   const [stage, setStage] = useState<FlowStage>("setup");
   const [step, setStep] = useState<SetupStep>(1);
 
   // Step 1: Main Video
   const [videoUrl, setVideoUrl] = useState<string>("test-video.mp4");
+  const [videoS3Key, setVideoS3Key] = useState<string | undefined>(undefined);
+  const [videoCloudStatus, setVideoCloudStatus] = useState<string | null>(null);
   const [videoFileName, setVideoFileName] = useState<string>("test-video.mp4");
   const [hasCustomVideo, setHasCustomVideo] = useState<boolean>(false);
   const [videoDurationSeconds, setVideoDurationSeconds] = useState<number>(68);
@@ -147,19 +174,277 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
   const playerRef = useRef<PlayerRef>(null);
 
-  // Load saved creator name/role if available
+  const hydrateS3MediaForProject = useCallback(async (project: GuidedProject) => {
+    const keys = Array.from(
+      new Set(
+        [
+          project.videoS3Key,
+          ...(project.mediaAssets || []).map((a) => a.s3Key),
+          ...(project.aiPlan?.mediaPopups || []).map((p) => p.s3Key),
+        ].filter((k): k is string => Boolean(k))
+      )
+    );
+
+    if (keys.length === 0) return;
+
+    if (project.videoS3Key && !project.videoUrl) {
+      setVideoCloudStatus("⏳ Restoring saved video from cloud...");
+    }
+
+    try {
+      const urlMap = await refreshS3MediaUrls(keys);
+      if (activeProjectIdRef.current !== project.id) return;
+
+      if (project.videoS3Key && urlMap[project.videoS3Key]) {
+        const freshUrl = urlMap[project.videoS3Key];
+        setVideoUrl(freshUrl);
+        if (project.transcript.length > 0) {
+          setTranscriptVideoUrl(freshUrl);
+        }
+        setVideoCloudStatus("☁️ Restored from cloud (no re-upload needed)");
+      } else if (project.videoS3Key) {
+        setVideoCloudStatus("⚠️ Saved cloud video unavailable — re-upload if needed");
+      }
+
+      setMediaAssets((prev) =>
+        prev.map((a) =>
+          a.s3Key && urlMap[a.s3Key] && (!a.src || !a.src.startsWith("blob:"))
+            ? { ...a, src: urlMap[a.s3Key] }
+            : a
+        )
+      );
+
+      setAiPlan((prevPlan) =>
+        prevPlan
+          ? {
+              ...prevPlan,
+              mediaPopups: prevPlan.mediaPopups.map((p) =>
+                p.s3Key && urlMap[p.s3Key] && (!p.src || !p.src.startsWith("blob:"))
+                  ? { ...p, src: urlMap[p.s3Key] }
+                  : p
+              ),
+            }
+          : prevPlan
+      );
+    } catch {
+      if (activeProjectIdRef.current === project.id && project.videoS3Key) {
+        setVideoCloudStatus("⚠️ Could not reach cloud storage — click retry or re-select");
+      }
+    }
+  }, []);
+
+  const applyProjectToState = useCallback(
+    (project: GuidedProject, defaultProfile?: { name?: string; role?: string }) => {
+      isSwitchingProjectRef.current = true;
+      activeProjectIdRef.current = project.id;
+      setActiveProjectId(project.id);
+      setProjectName(project.name || "Untitled Video Project");
+      setProjectCreatedAt(project.createdAt || new Date().toISOString());
+      setStage(project.stage === "review" && project.aiPlan ? "review" : "setup");
+      setStep(project.step || 1);
+      setVideoUrl(project.videoUrl || (project.hasCustomVideo ? "" : "test-video.mp4"));
+      setVideoS3Key(project.videoS3Key);
+      setVideoCloudStatus(
+        project.videoS3Key
+          ? "☁️ Saved in cloud — no need to re-upload"
+          : null
+      );
+      setVideoFileName(project.videoFileName || "test-video.mp4");
+      setHasCustomVideo(Boolean(project.hasCustomVideo));
+      setVideoDurationSeconds(project.videoDurationSeconds || 68);
+      setAspectRatio(project.aspectRatio || "16:9");
+      setTranscript(project.transcript || []);
+      setTranscriptVideoUrl(
+        project.transcript?.length > 0 && project.videoUrl ? project.videoUrl : null
+      );
+      setTranscriptNotice(null);
+      setIncludeSubtitles(project.includeSubtitles ?? true);
+      setSuggestedKeywords(project.suggestedKeywords || []);
+      setSelectedKeywords(project.selectedKeywords || []);
+      setCustomKeywordInput("");
+      setDetectedCuts(project.detectedCuts || []);
+      setTrimSilenceAndFillers(project.trimSilenceAndFillers ?? true);
+      setSpeakerName(project.speakerName || defaultProfile?.name || "");
+      setSpeakerRole(project.speakerRole || defaultProfile?.role || "");
+      setVideoTopic(project.videoTopic || "");
+      setVideoTitle(project.videoTitle || "");
+      setOpeningHookText(project.openingHookText || "");
+      setHookAnalysis(project.hookAnalysis || null);
+      setMediaAssets(project.mediaAssets || []);
+      setAdditionalPopupNotes(project.additionalPopupNotes || "");
+      setAutoGenerateKeywordImages(project.autoGenerateKeywordImages ?? true);
+      setEnableAutoZoom(project.enableAutoZoom ?? true);
+      setEnableRetentionHooks(project.enableRetentionHooks ?? true);
+      setAiPlan(project.aiPlan || null);
+      setModelUsed(project.modelUsed || "");
+      setAiError(null);
+      setRevisionPrompt("");
+
+      setTimeout(() => {
+        isSwitchingProjectRef.current = false;
+      }, 60);
+
+      void hydrateS3MediaForProject(project);
+    },
+    [hydrateS3MediaForProject]
+  );
+
+  // Initial load from localStorage + creator profile defaults
   useEffect(() => {
+    let defaultProfile: { name?: string; role?: string } = {};
     try {
       const raw = localStorage.getItem(CREATOR_PROFILE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as { name?: string; role?: string };
-        if (parsed.name) setSpeakerName(parsed.name);
-        if (parsed.role) setSpeakerRole(parsed.role);
+        defaultProfile = JSON.parse(raw) as { name?: string; role?: string };
       }
     } catch {
       // ignore storage errors
     }
-  }, []);
+
+    const { projects: loadedProjects, activeProjectId: loadedActiveId } =
+      loadGuidedProjectsFromStorage();
+    projectsRef.current = loadedProjects;
+    setProjects(loadedProjects);
+
+    const active =
+      loadedProjects.find((p) => p.id === loadedActiveId) || loadedProjects[0];
+    if (active) {
+      applyProjectToState(active, defaultProfile);
+    }
+    setHasHydratedProjects(true);
+  }, [applyProjectToState]);
+
+  const buildCurrentProjectSnapshot = useCallback((): GuidedProject => {
+    return {
+      id: activeProjectIdRef.current || activeProjectId,
+      name: projectName.trim() || "Untitled Video Project",
+      schemaVersion: 1,
+      createdAt: projectCreatedAt,
+      updatedAt: new Date().toISOString(),
+      stage,
+      step,
+      videoUrl,
+      videoS3Key,
+      videoFileName,
+      hasCustomVideo,
+      videoDurationSeconds,
+      aspectRatio,
+      transcript,
+      includeSubtitles,
+      suggestedKeywords,
+      selectedKeywords,
+      detectedCuts,
+      trimSilenceAndFillers,
+      speakerName,
+      speakerRole,
+      videoTopic,
+      videoTitle,
+      openingHookText,
+      hookAnalysis,
+      mediaAssets,
+      additionalPopupNotes,
+      autoGenerateKeywordImages,
+      enableAutoZoom,
+      enableRetentionHooks,
+      aiPlan,
+      modelUsed,
+    };
+  }, [
+    activeProjectId,
+    projectName,
+    projectCreatedAt,
+    stage,
+    step,
+    videoUrl,
+    videoS3Key,
+    videoFileName,
+    hasCustomVideo,
+    videoDurationSeconds,
+    aspectRatio,
+    transcript,
+    includeSubtitles,
+    suggestedKeywords,
+    selectedKeywords,
+    detectedCuts,
+    trimSilenceAndFillers,
+    speakerName,
+    speakerRole,
+    videoTopic,
+    videoTitle,
+    openingHookText,
+    hookAnalysis,
+    mediaAssets,
+    additionalPopupNotes,
+    autoGenerateKeywordImages,
+    enableAutoZoom,
+    enableRetentionHooks,
+    aiPlan,
+    modelUsed,
+  ]);
+
+  // Continuous debounced auto-save as the user edits
+  useEffect(() => {
+    if (!hasHydratedProjects || isSwitchingProjectRef.current) return;
+    if (!activeProjectIdRef.current) return;
+
+    setSaveStatus("saving");
+    const timer = setTimeout(() => {
+      const snapshot = buildCurrentProjectSnapshot();
+      const nextList = upsertGuidedProject(projectsRef.current, snapshot);
+      projectsRef.current = nextList;
+      setProjects(nextList);
+      const ok = saveGuidedProjectsToStorage(nextList, snapshot.id);
+      setSaveStatus(ok ? "saved" : "idle");
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [hasHydratedProjects, buildCurrentProjectSnapshot]);
+
+  const handleSelectProject = (nextId: string) => {
+    if (!nextId || nextId === activeProjectIdRef.current) return;
+    // Save current project immediately before switching
+    const currentSnapshot = buildCurrentProjectSnapshot();
+    const savedList = upsertGuidedProject(projectsRef.current, currentSnapshot);
+    projectsRef.current = savedList;
+    saveGuidedProjectsToStorage(savedList, nextId);
+    setProjects(savedList);
+
+    const target = savedList.find((p) => p.id === nextId);
+    if (target) {
+      applyProjectToState(target);
+    }
+  };
+
+  const handleCreateNewProject = () => {
+    const currentSnapshot = buildCurrentProjectSnapshot();
+    const updatedList = upsertGuidedProject(projectsRef.current, currentSnapshot);
+    const nextProject = createGuidedProject(
+      `Video Project ${updatedList.length + 1}`,
+      { speakerName, speakerRole }
+    );
+    const nextList = [nextProject, ...updatedList];
+    projectsRef.current = nextList;
+    setProjects(nextList);
+    saveGuidedProjectsToStorage(nextList, nextProject.id);
+    applyProjectToState(nextProject, { name: speakerName, role: speakerRole });
+  };
+
+  const handleDeleteActiveProject = () => {
+    if (projectsRef.current.length <= 1) return;
+    const currentName = projectName || "this project";
+    if (!window.confirm(`Delete "${currentName}"? This cannot be undone.`)) return;
+
+    const remaining = projectsRef.current.filter(
+      (p) => p.id !== activeProjectIdRef.current
+    );
+    const nextActive = remaining[0];
+    projectsRef.current = remaining;
+    setProjects(remaining);
+    if (nextActive) {
+      saveGuidedProjectsToStorage(remaining, nextActive.id);
+      applyProjectToState(nextActive);
+    }
+  };
 
   const saveCreatorProfile = (name: string, role: string) => {
     try {
@@ -189,21 +474,82 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     }
     setAiError(null);
     resetTranscriptState();
+    const targetProjectId = activeProjectIdRef.current;
     const url = URL.createObjectURL(file);
     setVideoUrl(url);
     setVideoFileName(file.name);
+    setVideoS3Key(undefined);
     setHasCustomVideo(true);
+    setVideoCloudStatus("☁️ Saving video to cloud: 0%");
 
-    const meta = await detectVideoMetadata(url);
-    setVideoDurationSeconds(meta.durationSeconds);
-    setAspectRatio(meta.aspectRatio);
+    if (
+      !projectName.trim() ||
+      projectName === "My First Video" ||
+      projectName.startsWith("Video Project ") ||
+      projectName === "Untitled Video Project"
+    ) {
+      const cleanName = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+      if (cleanName) setProjectName(cleanName);
+    }
+
+    detectVideoMetadata(url).then((meta) => {
+      if (activeProjectIdRef.current === targetProjectId) {
+        setVideoDurationSeconds(meta.durationSeconds);
+        setAspectRatio(meta.aspectRatio);
+      }
+    });
+
+    // Background upload to S3 immediately so reload/push never forces re-upload
+    try {
+      const uploaded = await uploadFileOrBlobToS3(file, file.name, (loaded, total) => {
+        if (activeProjectIdRef.current !== targetProjectId || total <= 0) return;
+        const pct = Math.min(100, Math.round((loaded / total) * 100));
+        setVideoCloudStatus(`☁️ Saving video to cloud: ${pct}%`);
+      });
+
+      if (activeProjectIdRef.current === targetProjectId) {
+        setVideoS3Key(uploaded.fileKey);
+        setVideoCloudStatus("☁️ Saved in cloud — no need to re-upload");
+      } else {
+        const nextList = projectsRef.current.map((proj) =>
+          proj.id === targetProjectId
+            ? {
+                ...proj,
+                videoS3Key: uploaded.fileKey,
+                updatedAt: new Date().toISOString(),
+              }
+            : proj
+        );
+        projectsRef.current = nextList;
+        setProjects(nextList);
+        saveGuidedProjectsToStorage(nextList, activeProjectIdRef.current);
+      }
+    } catch (err: unknown) {
+      if (activeProjectIdRef.current === targetProjectId) {
+        const msg = err instanceof Error ? err.message : "Cloud backup failed";
+        setVideoCloudStatus(`⚠️ Cloud sync paused (${msg}) — will retry on export`);
+      }
+    }
   };
 
   const extractCaptionsForCurrentVideo = async (
     targetUrl: string = videoUrl,
     targetDuration: number = videoDurationSeconds
   ) => {
-    if (transcriptVideoUrl === targetUrl && transcript.length > 0) {
+    let resolvedTargetUrl = targetUrl;
+    if (!resolvedTargetUrl && videoS3Key) {
+      try {
+        const refreshed = await refreshS3MediaUrls([videoS3Key]);
+        if (refreshed[videoS3Key]) {
+          resolvedTargetUrl = refreshed[videoS3Key];
+          setVideoUrl(resolvedTargetUrl);
+        }
+      } catch {
+        // handled below
+      }
+    }
+
+    if (transcriptVideoUrl === resolvedTargetUrl && transcript.length > 0) {
       setStep(2);
       return;
     }
@@ -213,12 +559,12 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     setIsTranscribing(true);
 
     try {
-      const extracted = await extractAudioWavForAi(targetUrl);
+      const extracted = await extractAudioWavForAi(resolvedTargetUrl);
       if (!extracted || extracted.wavBytes.byteLength === 0) {
         setTranscriptNotice(
           "No audio track detected (silent video or unsupported container). You can add captions manually below or skip straight to Step 3."
         );
-        setTranscriptVideoUrl(targetUrl);
+        setTranscriptVideoUrl(resolvedTargetUrl);
         setStep(2);
         return;
       }
@@ -279,7 +625,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         ? transData.segments
         : [];
       setTranscript(segs);
-      setTranscriptVideoUrl(targetUrl);
+      setTranscriptVideoUrl(resolvedTargetUrl);
 
       const rawCuts: CutRegion[] = Array.isArray(transData.cuts) ? transData.cuts : [];
       setDetectedCuts(
@@ -315,6 +661,8 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     resetTranscriptState();
     setVideoUrl("test-video.mp4");
     setVideoFileName("test-video.mp4");
+    setVideoS3Key(undefined);
+    setVideoCloudStatus(null);
     setHasCustomVideo(true);
     setVideoDurationSeconds(68);
     setAspectRatio("16:9");
@@ -391,7 +739,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
   const handlePopupMediaFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const added: MediaPopupAsset[] = [];
+    const added: Array<{ asset: MediaPopupAsset; file: File }> = [];
 
     Array.from(files).forEach((file, idx) => {
       const isImage = file.type.startsWith("image/");
@@ -400,16 +748,62 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
       const kind: MediaPopupKind = isVideo ? "video" : "image";
       added.push({
-        id: `asset-${Date.now()}-${idx}`,
-        kind,
-        src: URL.createObjectURL(file),
-        fileName: file.name,
-        userNote: "",
+        file,
+        asset: {
+          id: `asset-${Date.now()}-${idx}`,
+          kind,
+          src: URL.createObjectURL(file),
+          fileName: file.name,
+          userNote: "",
+        },
       });
     });
 
     if (added.length > 0) {
-      setMediaAssets((prev) => [...prev, ...added]);
+      const targetProjectId = activeProjectIdRef.current;
+      setMediaAssets((prev) => [...prev, ...added.map((entry) => entry.asset)]);
+
+      // Persist each uploaded picture/clip to S3 in background so page reloads keep it
+      added.forEach(async ({ file, asset }) => {
+        try {
+          const uploaded = await uploadFileOrBlobToS3(file, file.name);
+          if (activeProjectIdRef.current === targetProjectId) {
+            setMediaAssets((prev) =>
+              prev.map((a) =>
+                a.id === asset.id ? { ...a, s3Key: uploaded.fileKey } : a
+              )
+            );
+            setAiPlan((prevPlan) =>
+              prevPlan
+                ? {
+                    ...prevPlan,
+                    mediaPopups: prevPlan.mediaPopups.map((p) =>
+                      p.assetId === asset.id || p.fileName === asset.fileName
+                        ? { ...p, s3Key: uploaded.fileKey }
+                        : p
+                    ),
+                  }
+                : prevPlan
+            );
+          } else {
+            setProjects((prevProjects) =>
+              prevProjects.map((proj) =>
+                proj.id === targetProjectId
+                  ? {
+                      ...proj,
+                      updatedAt: new Date().toISOString(),
+                      mediaAssets: proj.mediaAssets.map((a) =>
+                        a.id === asset.id ? { ...a, s3Key: uploaded.fileKey } : a
+                      ),
+                    }
+                  : proj
+              )
+            );
+          }
+        } catch {
+          // ExportModal can still upload the blob if background cloud sync fails
+        }
+      });
     }
   };
 
@@ -446,10 +840,25 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     if (data.notice) {
       setAiVisualNotice(data.notice);
     }
-    return {
+
+    let asset: MediaPopupAsset = {
       ...(data.asset as MediaPopupAsset),
       userNote: userNote || promptText,
     };
+
+    if (
+      asset.src.startsWith("data:image/") &&
+      !asset.src.startsWith("data:image/svg+xml")
+    ) {
+      try {
+        const uploaded = await uploadFileOrBlobToS3(asset.src, asset.fileName);
+        asset = { ...asset, s3Key: uploaded.fileKey };
+      } catch {
+        // fallback to inline raster until export
+      }
+    }
+
+    return asset;
   };
 
   const handleGenerateAiVisual = async () => {
@@ -636,10 +1045,26 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         throw new Error(data.error || "AI editing failed.");
       }
 
+      const rawPlan = data.plan as AiEditPlan;
+      const attachS3Keys = (plan: AiEditPlan): AiEditPlan => ({
+        ...plan,
+        mediaPopups: (plan.mediaPopups || []).map((popup) => {
+          const matchedAsset = workingAssets.find(
+            (a) =>
+              (popup.assetId && a.id === popup.assetId) ||
+              (popup.src && a.src === popup.src) ||
+              (popup.fileName && a.fileName === popup.fileName)
+          );
+          return matchedAsset?.s3Key && !popup.s3Key
+            ? { ...popup, s3Key: matchedAsset.s3Key }
+            : popup;
+        }),
+      });
+
       const finalPlan: AiEditPlan = {
-        ...(data.plan as AiEditPlan),
+        ...attachS3Keys(rawPlan),
         subtitlesEnabled:
-          includeSubtitles && ((data.plan as AiEditPlan).subtitles?.length || 0) > 0,
+          includeSubtitles && (rawPlan.subtitles?.length || 0) > 0,
       };
 
       setAiPlan(finalPlan);
@@ -709,24 +1134,38 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
   const triggerExport = () => {
     if (!aiPlan) return;
+    const syncedPlan: AiEditPlan = {
+      ...aiPlan,
+      mediaPopups: aiPlan.mediaPopups.map((popup) => {
+        const matched = mediaAssets.find(
+          (a) =>
+            (popup.assetId && a.id === popup.assetId) ||
+            (popup.fileName && a.fileName === popup.fileName)
+        );
+        return matched?.s3Key && !popup.s3Key
+          ? { ...popup, s3Key: matched.s3Key }
+          : popup;
+      }),
+    };
     onRequestExport({
       config: {
         compositionId: "VideoOverlay",
         videoUrl,
         videoFileName,
-        speakerName: aiPlan.lowerThird.name,
-        speakerTitle: aiPlan.lowerThird.role,
-        episodeTitle: aiPlan.episodeTitle,
+        videoS3Key,
+        speakerName: syncedPlan.lowerThird.name,
+        speakerTitle: syncedPlan.lowerThird.role,
+        episodeTitle: syncedPlan.episodeTitle,
         durationMinutes: Math.max(
           0.1,
-          Number((aiPlan.videoDurationSeconds / 60).toFixed(2))
+          Number((syncedPlan.videoDurationSeconds / 60).toFixed(2))
         ),
-        playbackRate: aiPlan.playbackRate ?? 1.0,
-        trimSilenceAndFillers: Boolean(aiPlan.trimSilenceAndFillers),
-        keywordCues: aiPlan.keywordCues,
+        playbackRate: syncedPlan.playbackRate ?? 1.0,
+        trimSilenceAndFillers: Boolean(syncedPlan.trimSilenceAndFillers),
+        keywordCues: syncedPlan.keywordCues,
       },
-      aiEditPlan: aiPlan,
-      aspectRatio: aiPlan.aspectRatio,
+      aiEditPlan: syncedPlan,
+      aspectRatio: syncedPlan.aspectRatio,
     });
   };
 
@@ -754,7 +1193,12 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               ← Edit Captions / Setup
             </button>
             <div>
-              <h2 className="text-sm font-bold text-white">{aiPlan.episodeTitle}</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-white">{projectName || aiPlan.episodeTitle}</h2>
+                <span className="text-[10px] font-semibold text-emerald-400">
+                  {saveStatus === "saving" ? "Saving..." : "✓ Auto-saved"}
+                </span>
+              </div>
               <p className="text-[11px] text-slate-400">
                 Edited by Gemini ({modelUsed}) • {formatClock(aiPlan.videoDurationSeconds)} • {aiPlan.aspectRatio}
               </p>
@@ -1278,6 +1722,52 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
   return (
     <div className="mx-auto w-full max-w-4xl py-4 space-y-6">
+      {/* Saved Projects Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/70 px-4 py-2.5 backdrop-blur-xl">
+        <div className="flex items-center gap-2.5 flex-1 min-w-[220px]">
+          <span className="text-xs font-bold text-slate-400 shrink-0">📁 Project:</span>
+          <select
+            value={activeProjectId}
+            onChange={(e) => handleSelectProject(e.target.value)}
+            aria-label="Select saved project"
+            className="flex-1 max-w-xs rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white focus:border-blue-500 focus:outline-none cursor-pointer"
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({p.videoS3Key ? "☁️ Saved" : p.hasCustomVideo ? "Draft" : "Empty"})
+              </option>
+            ))}
+          </select>
+          <span className="text-[11px] font-medium text-emerald-400 shrink-0">
+            {saveStatus === "saving"
+              ? "Saving..."
+              : saveStatus === "saved"
+              ? "✓ Auto-saved"
+              : ""}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleCreateNewProject}
+            className="rounded-xl border border-blue-500/40 bg-blue-600/20 px-3 py-1.5 text-xs font-bold text-blue-200 hover:bg-blue-600/30 transition-colors cursor-pointer"
+          >
+            + New Project
+          </button>
+          {projects.length > 1 && (
+            <button
+              type="button"
+              onClick={handleDeleteActiveProject}
+              className="rounded-xl border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 text-xs text-slate-300 hover:border-rose-500/50 hover:text-rose-300 transition-colors cursor-pointer"
+              title="Delete this project"
+            >
+              🗑️
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Intro Heading */}
       <div className="text-center space-y-1.5">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-[11px] font-semibold text-blue-300">
@@ -1287,7 +1777,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
           Let&apos;s Edit Your Video
         </h1>
         <p className="text-xs sm:text-sm text-slate-400">
-          Upload your video, edit captions &amp; pick keywords to pop up, then let Gemini add hooks, zooms, B-roll, and motion graphics.
+          Name your project, upload once (auto-saved to cloud), pick keywords to pop up, and let Gemini edit while you focus on creating.
         </p>
       </div>
 
@@ -1331,10 +1821,23 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         {step === 1 && (
           <div className="space-y-5">
             <div>
-              <h2 className="text-lg font-bold text-white">1. Upload the video you want to edit</h2>
+              <h2 className="text-lg font-bold text-white">1. Name &amp; upload your video project</h2>
               <p className="text-xs text-slate-400 mt-1">
-                We&apos;ll extract your spoken captions, detect filler pauses, and suggest visual pop-up moments right in the next step.
+                Everything you upload and edit saves automatically so you never have to re-upload after refreshing or updates.
               </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-200">
+                Project Name <span className="text-slate-400 font-normal">(name it before uploading)</span>
+              </label>
+              <input
+                type="text"
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+                placeholder="e.g. AWS S3 Glacier Tutorial"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm font-medium text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+              />
             </div>
 
             <div
@@ -1371,11 +1874,16 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
               <div className="text-3xl mb-2">📹</div>
               {hasCustomVideo ? (
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <p className="text-sm font-bold text-emerald-400">✓ {videoFileName}</p>
                   <p className="text-xs text-slate-400">
                     Duration: {formatClock(videoDurationSeconds)} • Format: {aspectRatio} (click to change)
                   </p>
+                  {(videoCloudStatus || videoS3Key) && (
+                    <p className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-0.5 text-[11px] font-semibold text-emerald-300">
+                      {videoCloudStatus || "☁️ Saved in cloud — no need to re-upload"}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-1">
@@ -2071,8 +2579,10 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                     key={asset.id}
                     className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/80 p-2.5"
                   >
-                    <div className="h-12 w-16 rounded-lg overflow-hidden bg-slate-800 shrink-0 border border-slate-700">
-                      {asset.kind === "video" ? (
+                    <div className="h-12 w-16 rounded-lg overflow-hidden bg-slate-800 shrink-0 border border-slate-700 flex items-center justify-center">
+                      {!asset.src ? (
+                        <span className="text-[10px] text-slate-400">⏳</span>
+                      ) : asset.kind === "video" ? (
                         <video src={asset.src} muted className="h-full w-full object-cover" />
                       ) : (
                         <img
@@ -2090,6 +2600,15 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                         <span className="text-xs font-medium text-white truncate">
                           {asset.fileName}
                         </span>
+                        {asset.s3Key ? (
+                          <span className="ml-auto shrink-0 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                            ☁️ Saved
+                          </span>
+                        ) : asset.src.startsWith("blob:") ? (
+                          <span className="ml-auto shrink-0 rounded-full bg-blue-500/15 border border-blue-500/30 px-2 py-0.5 text-[10px] font-semibold text-blue-300">
+                            ⏳ Saving...
+                          </span>
+                        ) : null}
                       </div>
                       <input
                         type="text"

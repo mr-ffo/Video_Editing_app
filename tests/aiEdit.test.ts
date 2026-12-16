@@ -17,6 +17,14 @@ import { sanitizeSvgMarkup } from "../src/lib/geminiVisualGenerator";
 import { getTimelineForDuration } from "../src/data/timelinePresets";
 import { AdaptiveVideoOverlay } from "../src/compositions/AdaptiveVideoOverlay";
 import type { AiEditRequest } from "../src/types/aiEdit";
+import {
+  createGuidedProject,
+  GUIDED_PROJECTS_STORAGE_KEY,
+  loadGuidedProjectsFromStorage,
+  sanitizeGuidedProjectForStorage,
+  saveGuidedProjectsToStorage,
+  upsertGuidedProject,
+} from "../src/lib/guidedProjectStorage";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ReactDOMServer = require("react-dom/server");
@@ -537,4 +545,94 @@ test("Long Videos: 12-minute (720s) AI plan and timeline presets preserve full d
   assert.equal(schedule12m.durationMinutes, 12);
   assert.equal(schedule12m.totalDurationFrames, 12 * 1800);
 });
+
+test("sanitizeGuidedProjectForStorage strips blob URLs and bulky synced rasters while preserving s3Key & SVGs", () => {
+  const proj = createGuidedProject("AWS Glacier Deep Dive", {
+    speakerName: "Favour",
+    speakerRole: "Cloud Engineer",
+  });
+  proj.videoUrl = "blob:https://example.com/main-video-123";
+  proj.videoS3Key = "uploads/1700000000-glacier.mp4";
+  proj.mediaAssets = [
+    {
+      id: "a1",
+      kind: "image",
+      src: "blob:https://example.com/photo-1",
+      s3Key: "uploads/1700000001-arch.png",
+      fileName: "arch.png",
+    },
+    {
+      id: "a2",
+      kind: "image",
+      src: "data:image/png;base64,AAAABBBBCCCC",
+      s3Key: "uploads/1700000002-ai.png",
+      fileName: "ai.png",
+    },
+    {
+      id: "a3",
+      kind: "image",
+      src: "data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E",
+      fileName: "diagram.svg",
+    },
+  ];
+
+  const sanitized = sanitizeGuidedProjectForStorage(proj);
+  assert.equal(sanitized.name, "AWS Glacier Deep Dive");
+  assert.equal(sanitized.videoUrl, "");
+  assert.equal(sanitized.videoS3Key, "uploads/1700000000-glacier.mp4");
+  assert.equal(sanitized.mediaAssets[0].src, "");
+  assert.equal(sanitized.mediaAssets[0].s3Key, "uploads/1700000001-arch.png");
+  assert.equal(sanitized.mediaAssets[1].src, "");
+  assert.equal(sanitized.mediaAssets[1].s3Key, "uploads/1700000002-ai.png");
+  assert.equal(sanitized.mediaAssets[2].src, "data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E");
+});
+
+test("saveGuidedProjectsToStorage and loadGuidedProjectsFromStorage persist multiple projects and recover cleanly", () => {
+  const originalWindow = (globalThis as { window?: unknown }).window;
+  const store = new Map<string, string>();
+
+  (globalThis as { window: unknown }).window = {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, val: string) => {
+        store.set(key, val);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    },
+  };
+
+  try {
+    const p1 = createGuidedProject("Episode 1 - S3");
+    p1.videoS3Key = "uploads/ep1.mp4";
+    p1.transcript = [{ id: "s1", text: "Hello S3", startSeconds: 0, endSeconds: 2 }];
+
+    const p2 = createGuidedProject("Episode 2 - Lambda");
+    const list = upsertGuidedProject([p1], p2);
+    assert.equal(saveGuidedProjectsToStorage(list, p1.id), true);
+
+    const restored = loadGuidedProjectsFromStorage();
+    assert.equal(restored.projects.length, 2);
+    assert.equal(restored.activeProjectId, p1.id);
+    const restoredP1 = restored.projects.find((p) => p.id === p1.id);
+    assert.ok(restoredP1);
+    assert.equal(restoredP1.name, "Episode 1 - S3");
+    assert.equal(restoredP1.videoS3Key, "uploads/ep1.mp4");
+    assert.equal(restoredP1.transcript[0]?.text, "Hello S3");
+
+    // Corrupt storage falls back cleanly without throwing
+    store.set(GUIDED_PROJECTS_STORAGE_KEY, "{broken json");
+    const recovered = loadGuidedProjectsFromStorage();
+    assert.equal(recovered.projects.length, 1);
+    assert.ok(recovered.activeProjectId);
+  } finally {
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window: unknown }).window = originalWindow;
+    }
+  }
+});
+
 

@@ -9,6 +9,7 @@ export interface StudioConfig {
   compositionId: "VideoOverlay" | "TechnicalExplainer" | "DynamicProject";
   videoUrl: string;
   videoFileName: string;
+  videoS3Key?: string;
   speakerName: string;
   speakerTitle: string;
   episodeTitle: string;

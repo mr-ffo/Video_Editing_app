@@ -5,6 +5,12 @@ import type { StudioConfig } from "./SidebarControls";
 import type { AspectRatio, SceneItem } from "../../src/types/scene";
 import type { AiEditPlan } from "../../src/types/aiEdit";
 
+import {
+  parseSafeJson,
+  refreshS3MediaUrls,
+  uploadFileOrBlobToS3,
+} from "../../src/lib/browserUpload";
+
 interface ExportModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -15,120 +21,6 @@ interface ExportModalProps {
 }
 
 type ExportState = "idle" | "uploading" | "rendering" | "completed" | "error";
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function parseSafeJson(res: Response): Promise<any> {
-  const text = await res.text();
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(`Server returned status ${res.status} (${res.statusText || "Error"}): ${text.slice(0, 150)}`);
-  }
-}
-
-function putBlobWithProgress(
-  uploadUrl: string,
-  blob: Blob,
-  contentType: string,
-  fileName: string,
-  onProgress?: (loaded: number, total: number) => void
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", uploadUrl, true);
-    xhr.setRequestHeader("Content-Type", contentType);
-
-    xhr.upload.onprogress = (evt) => {
-      if (evt.lengthComputable && onProgress) {
-        onProgress(evt.loaded, evt.total);
-      }
-    };
-
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve();
-      } else {
-        reject(
-          new Error(
-            `S3 upload rejected "${fileName}" with HTTP ${xhr.status} (${xhr.statusText || "Error"}).`
-          )
-        );
-      }
-    };
-
-    xhr.onerror = () => {
-      const mb = (blob.size / (1024 * 1024)).toFixed(1);
-      reject(
-        new Error(
-          `Network or S3 CORS error while uploading "${fileName}" (${mb} MB) to Amazon S3. Check internet connection and retry.`
-        )
-      );
-    };
-
-    xhr.ontimeout = () => {
-      reject(new Error(`Upload timed out while sending "${fileName}" to S3.`));
-    };
-
-    xhr.send(blob);
-  });
-}
-
-async function uploadBlobToS3(
-  mediaUrl: string,
-  fallbackName: string,
-  onProgress?: (loaded: number, total: number) => void
-): Promise<string> {
-  const isRasterDataUrl =
-    mediaUrl.startsWith("data:image/png") ||
-    mediaUrl.startsWith("data:image/jpeg") ||
-    mediaUrl.startsWith("data:image/jpg") ||
-    mediaUrl.startsWith("data:image/webp");
-
-  if (!mediaUrl.startsWith("blob:") && !isRasterDataUrl) return mediaUrl;
-
-  let blob: Blob;
-  try {
-    blob = await fetch(mediaUrl).then((r) => r.blob());
-  } catch (err: unknown) {
-    throw new Error(
-      `Could not read local media "${fallbackName}" (${err instanceof Error ? err.message : "blob expired"}). Please re-select the video.`
-    );
-  }
-
-  const contentType = blob.type || "video/mp4";
-  const extFromType = contentType.split("/")[1]?.replace("quicktime", "mov") || "mp4";
-  const fileName = fallbackName.includes(".")
-    ? fallbackName
-    : `${fallbackName}.${extFromType}`;
-
-  let uploadRes: Response;
-  try {
-    uploadRes = await fetch("/api/upload-url", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fileName, contentType }),
-    });
-  } catch (err: unknown) {
-    throw new Error(
-      `Network error reaching /api/upload-url (${err instanceof Error ? err.message : "Failed to fetch"}).`
-    );
-  }
-
-  const uploadData = await parseSafeJson(uploadRes);
-  if (!uploadRes.ok) {
-    throw new Error(uploadData.error || "Failed to get S3 upload URL");
-  }
-
-  await putBlobWithProgress(
-    uploadData.uploadUrl,
-    blob,
-    contentType,
-    fileName,
-    onProgress
-  );
-
-  return (uploadData.readUrl || uploadData.publicUrl) as string;
-}
 
 export const ExportModal: React.FC<ExportModalProps> = ({
   isOpen,
@@ -176,11 +68,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
       let finalVideoUrl = config.videoUrl;
 
-      // 1. Upload main local blob video if present
-      if (config.videoUrl.startsWith("blob:")) {
+      // 1. Reuse existing S3 key if already saved in cloud; otherwise upload local blob once
+      if (config.videoS3Key) {
+        setStatusMessage("Refreshing saved video URL from Amazon S3...");
+        setProgressPercent(18);
+        const refreshed = await refreshS3MediaUrls([config.videoS3Key]);
+        if (refreshed[config.videoS3Key]) {
+          finalVideoUrl = refreshed[config.videoS3Key];
+        } else if (config.videoUrl.startsWith("blob:")) {
+          const uploaded = await uploadFileOrBlobToS3(
+            config.videoUrl,
+            config.videoFileName || `video-${Date.now()}.mp4`
+          );
+          finalVideoUrl = uploaded.readUrl;
+        }
+        setProgressPercent(24);
+      } else if (config.videoUrl.startsWith("blob:")) {
         setStatusMessage("Uploading your video to Amazon S3...");
         setProgressPercent(8);
-        finalVideoUrl = await uploadBlobToS3(
+        const uploaded = await uploadFileOrBlobToS3(
           config.videoUrl,
           config.videoFileName || `video-${Date.now()}.mp4`,
           (loaded, total) => {
@@ -193,36 +99,52 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             }
           }
         );
+        finalVideoUrl = uploaded.readUrl;
         setProgressPercent(24);
       }
 
-      // 1b. Upload any local blob or raster data image/video popups in AI edit plan
+      // 1b. Refresh saved S3 popup keys or upload any remaining local blob/raster popups
       let resolvedAiPlan: AiEditPlan | null = aiEditPlan;
       if (aiEditPlan) {
-        const uploadablePopups = aiEditPlan.mediaPopups.filter(
-          (p) =>
-            p.enabled !== false &&
-            (p.src.startsWith("blob:") ||
-              p.src.startsWith("data:image/png") ||
-              p.src.startsWith("data:image/jpeg") ||
-              p.src.startsWith("data:image/webp"))
-        );
+        const enabledPopups = aiEditPlan.mediaPopups.filter((p) => p.enabled !== false);
+        const savedKeys = enabledPopups
+          .map((p) => p.s3Key)
+          .filter((k): k is string => Boolean(k));
+
+        const refreshedPopupMap =
+          savedKeys.length > 0 ? await refreshS3MediaUrls(savedKeys) : {};
+
+        const uploadablePopups = enabledPopups.filter((p) => {
+          if (p.s3Key && refreshedPopupMap[p.s3Key]) return false;
+          return (
+            p.src.startsWith("blob:") ||
+            p.src.startsWith("data:image/png") ||
+            p.src.startsWith("data:image/jpeg") ||
+            p.src.startsWith("data:image/jpg") ||
+            p.src.startsWith("data:image/webp")
+          );
+        });
+
+        const uploadedMap = new Map<string, string>();
         if (uploadablePopups.length > 0) {
           setStatusMessage(`Uploading ${uploadablePopups.length} pop-up media asset(s) to S3...`);
-          const uploadedMap = new Map<string, string>();
           for (let i = 0; i < uploadablePopups.length; i++) {
             const p = uploadablePopups[i];
-            const s3Url = await uploadBlobToS3(p.src, p.fileName || `popup-${i}`);
-            uploadedMap.set(p.id, s3Url);
+            const uploaded = await uploadFileOrBlobToS3(p.src, p.fileName || `popup-${i}`);
+            uploadedMap.set(p.id, uploaded.readUrl);
           }
-          resolvedAiPlan = {
-            ...aiEditPlan,
-            mediaPopups: aiEditPlan.mediaPopups.map((p) => ({
-              ...p,
-              src: uploadedMap.get(p.id) || p.src,
-            })),
-          };
         }
+
+        resolvedAiPlan = {
+          ...aiEditPlan,
+          mediaPopups: aiEditPlan.mediaPopups.map((p) => ({
+            ...p,
+            src:
+              (p.s3Key && refreshedPopupMap[p.s3Key]) ||
+              uploadedMap.get(p.id) ||
+              p.src,
+          })),
+        };
         setProgressPercent(30);
       }
 

@@ -19,6 +19,7 @@ export interface MediaPopupAsset {
   id: string;
   kind: MediaPopupKind;
   src: string;
+  s3Key?: string;
   fileName: string;
   userNote?: string;
 }
@@ -28,6 +29,7 @@ export interface MediaPopupCue {
   assetId: string;
   kind: MediaPopupKind;
   src: string;
+  s3Key?: string;
   fileName: string;
   caption?: string;
   atSeconds: number;
