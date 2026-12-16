@@ -250,6 +250,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         }
 
         transcribeBody = {
+          audioKey: urlData.fileKey,
           audioUrl: urlData.readUrl || urlData.publicUrl,
           mimeType: "audio/wav",
           videoDurationSeconds: targetDuration,

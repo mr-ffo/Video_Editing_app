@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
+import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 import { requireApiAuth } from "../../../src/lib/serverAuth";
-import { getAwsConfig } from "../../../src/lib/awsConfig";
-import { fetchBufferIPv4 } from "../../../src/lib/geminiHttp";
+import { getAwsConfig, hasAwsCredentials } from "../../../src/lib/awsConfig";
 import { transcribeAudioWithGemini } from "../../../src/lib/geminiTranscriber";
 
 const ALLOWED_AUDIO_MIME_TYPES = [
@@ -30,6 +30,7 @@ export async function POST(request: Request) {
 
     let body: {
       audioBase64?: unknown;
+      audioKey?: unknown;
       audioUrl?: unknown;
       mimeType?: unknown;
       videoDurationSeconds?: unknown;
@@ -63,37 +64,84 @@ export async function POST(request: Request) {
     let audioBase64 =
       typeof body.audioBase64 === "string" ? body.audioBase64.trim() : "";
 
-    if (!audioBase64 && typeof body.audioUrl === "string" && body.audioUrl.trim()) {
-      const audioUrl = body.audioUrl.trim();
+    const rawAudioKey =
+      typeof body.audioKey === "string" ? body.audioKey.trim() : "";
+    const rawAudioUrl =
+      typeof body.audioUrl === "string" ? body.audioUrl.trim() : "";
+
+    if (!audioBase64 && (rawAudioKey || rawAudioUrl)) {
       const aws = getAwsConfig();
-      if (!aws.bucketName || !aws.region) {
+      if (!aws.bucketName || !aws.region || !hasAwsCredentials()) {
         return NextResponse.json(
-          { error: "AWS S3 bucket is not configured for remote audio fetch." },
+          { error: "AWS S3 credentials/bucket are not configured for remote audio fetch." },
           { status: 500 }
         );
       }
 
-      const expectedPrefix = `https://${aws.bucketName}.s3.${aws.region}.amazonaws.com/`;
-      if (!audioUrl.startsWith(expectedPrefix)) {
+      let resolvedKey = rawAudioKey;
+      if (!resolvedKey && rawAudioUrl) {
+        const expectedVirtualPrefix = `https://${aws.bucketName}.s3.${aws.region}.amazonaws.com/`;
+        const expectedPathPrefix = `https://s3.${aws.region}.amazonaws.com/${aws.bucketName}/`;
+
+        if (rawAudioUrl.startsWith(expectedVirtualPrefix)) {
+          resolvedKey = decodeURIComponent(
+            rawAudioUrl.slice(expectedVirtualPrefix.length).split("?")[0]
+          );
+        } else if (rawAudioUrl.startsWith(expectedPathPrefix)) {
+          resolvedKey = decodeURIComponent(
+            rawAudioUrl.slice(expectedPathPrefix.length).split("?")[0]
+          );
+        } else {
+          return NextResponse.json(
+            { error: "Forbidden audioUrl host. Must reside in studio S3 bucket." },
+            { status: 403 }
+          );
+        }
+      }
+
+      if (!resolvedKey.startsWith("uploads/") || resolvedKey.includes("..")) {
         return NextResponse.json(
-          { error: "Forbidden audioUrl host. Must reside in studio S3 bucket." },
+          { error: "Invalid audio key. Must reside under uploads/." },
           { status: 403 }
         );
       }
 
-      const fetched = await fetchBufferIPv4(audioUrl, 25000, 18 * 1024 * 1024);
-      if (fetched.status < 200 || fetched.status >= 300) {
+      const s3 = new S3Client({
+        region: aws.region,
+        credentials: {
+          accessKeyId: aws.accessKeyId,
+          secretAccessKey: aws.secretAccessKey,
+        },
+      });
+
+      const s3Obj = await s3.send(
+        new GetObjectCommand({
+          Bucket: aws.bucketName,
+          Key: resolvedKey,
+        })
+      );
+
+      if (!s3Obj.Body) {
         return NextResponse.json(
-          { error: `Failed to fetch audio from S3 (HTTP ${fetched.status}).` },
+          { error: "S3 audio object body was empty." },
           { status: 502 }
         );
       }
-      audioBase64 = fetched.buffer.toString("base64");
+
+      const byteArray = await s3Obj.Body.transformToByteArray();
+      if (byteArray.byteLength > 18 * 1024 * 1024) {
+        return NextResponse.json(
+          { error: "Audio payload exceeds maximum allowed size for transcription." },
+          { status: 413 }
+        );
+      }
+
+      audioBase64 = Buffer.from(byteArray).toString("base64");
     }
 
     if (!audioBase64) {
       return NextResponse.json(
-        { error: "Either audioBase64 or audioUrl must be provided." },
+        { error: "Either audioBase64, audioKey, or audioUrl must be provided." },
         { status: 400 }
       );
     }
