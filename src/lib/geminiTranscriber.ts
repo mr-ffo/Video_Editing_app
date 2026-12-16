@@ -56,7 +56,7 @@ export function sanitizeSubtitles(
       text: text.slice(0, 200),
     });
 
-    if (cleaned.length >= 300) break;
+    if (cleaned.length >= 800) break;
   }
 
   cleaned.sort((a, b) => a.startSeconds - b.startSeconds);
@@ -123,7 +123,7 @@ export function sanitizeCuts(
  */
 export function formatTranscriptForPrompt(
   segments: SubtitleSegment[] | undefined,
-  maxLines = 120
+  maxLines = 260
 ): string {
   if (!segments || segments.length === 0) {
     return "(No speech transcript available — base graphics purely on creator prompt and notes.)";
@@ -224,7 +224,7 @@ ${topicHint}Rules:
             temperature: 0.1,
           },
         },
-        45000
+        90000
       );
 
       if (res.status < 200 || res.status >= 300) {

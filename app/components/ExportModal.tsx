@@ -171,7 +171,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           }
         : resolvedAiPlan
         ? {
-            durationMinutes: Math.min(5, Math.max(1, Math.round(targetDurationMinutes))),
+            durationMinutes: targetDurationMinutes,
             videoSrc: finalVideoUrl,
             customKeywordCues: resolvedAiPlan.keywordCues,
             episodeTitle: resolvedAiPlan.episodeTitle,
@@ -297,8 +297,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <p className="font-semibold text-white mb-1">Render Summary</p>
                 <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-400">
                   <span>Composition: <strong className="text-white">{config.compositionId}</strong></span>
-                  <span>Duration: <strong className="text-amber-400">{config.durationMinutes} min</strong></span>
-                  <span>Resolution: <strong className="text-white">1920 × 1080</strong></span>
+                  <span>
+                    Duration:{" "}
+                    <strong className="text-amber-400">
+                      {aiEditPlan
+                        ? `${Math.floor(aiEditPlan.videoDurationSeconds / 60)}m ${Math.round(aiEditPlan.videoDurationSeconds % 60)}s`
+                        : `${config.durationMinutes} min`}
+                    </strong>
+                  </span>
+                  <span>
+                    Resolution:{" "}
+                    <strong className="text-white">
+                      {aspectRatio === "9:16"
+                        ? "1080 × 1920"
+                        : aspectRatio === "1:1"
+                          ? "1080 × 1080"
+                          : "1920 × 1080"}
+                    </strong>
+                  </span>
                   <span>Frame Rate: <strong className="text-white">30 fps</strong></span>
                 </div>
               </div>

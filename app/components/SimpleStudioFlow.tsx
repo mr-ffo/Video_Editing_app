@@ -717,10 +717,10 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         speakerName: aiPlan.lowerThird.name,
         speakerTitle: aiPlan.lowerThird.role,
         episodeTitle: aiPlan.episodeTitle,
-        durationMinutes: Math.min(
-          5,
-          Math.max(1, Math.round(aiPlan.videoDurationSeconds / 60))
-        ) as 1 | 2 | 3 | 4 | 5,
+        durationMinutes: Math.max(
+          0.1,
+          Number((aiPlan.videoDurationSeconds / 60).toFixed(2))
+        ),
         playbackRate: aiPlan.playbackRate ?? 1.0,
         trimSilenceAndFillers: Boolean(aiPlan.trimSilenceAndFillers),
         keywordCues: aiPlan.keywordCues,

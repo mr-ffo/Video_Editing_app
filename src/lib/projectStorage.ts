@@ -71,8 +71,8 @@ export const validateProjectSchema = (data: unknown): data is StudioProject => {
 
   if (
     typeof c.durationMinutes !== "number" ||
-    c.durationMinutes < 1 ||
-    c.durationMinutes > 5
+    c.durationMinutes < 0.1 ||
+    c.durationMinutes > 30
   ) {
     return false;
   }

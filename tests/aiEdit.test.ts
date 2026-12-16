@@ -14,6 +14,7 @@ import {
   remapSecondsForCuts,
 } from "../src/components/video/cutOptimizer";
 import { sanitizeSvgMarkup } from "../src/lib/geminiVisualGenerator";
+import { getTimelineForDuration } from "../src/data/timelinePresets";
 import { AdaptiveVideoOverlay } from "../src/compositions/AdaptiveVideoOverlay";
 import type { AiEditRequest } from "../src/types/aiEdit";
 
@@ -511,5 +512,29 @@ test("Retention: sanitizeAiEditPlan wires zoomCues, retentionHooks, cuts, and tr
     1740
   );
   assert.ok(htmlFrame420.includes("scale("));
+});
+
+test("Long Videos: 12-minute (720s) AI plan and timeline presets preserve full duration without 5-minute truncation", () => {
+  const plan = sanitizeAiEditPlan(
+    {
+      summary: "Long 12-minute tutorial edit.",
+      episodeTitle: "Full AWS Production Guide",
+      outro: { enabled: true, title: "Thanks for watching", atSeconds: 716, durationSeconds: 4 },
+    },
+    {
+      speakerName: "Folarin",
+      speakerRole: "Cloud Architect",
+      videoTopic: "12-minute deep dive",
+      videoDurationSeconds: 720,
+      aspectRatio: "16:9",
+      mediaAssets: [],
+    }
+  );
+  assert.equal(plan.videoDurationSeconds, 720);
+  assert.equal(plan.outro?.atSeconds, 716);
+
+  const schedule12m = getTimelineForDuration(12);
+  assert.equal(schedule12m.durationMinutes, 12);
+  assert.equal(schedule12m.totalDurationFrames, 12 * 1800);
 });
 

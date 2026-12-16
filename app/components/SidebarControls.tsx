@@ -101,8 +101,8 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             {config.durationMinutes} Min ({config.durationMinutes * 60 * 30} frames)
           </span>
         </div>
-        <div className="mt-2 grid grid-cols-5 gap-1.5">
-          {([1, 2, 3, 4, 5] as VideoDurationMinutes[]).map((min) => (
+        <div className="mt-2 grid grid-cols-6 gap-1.5">
+          {[1, 2, 3, 5, 10, 15].map((min) => (
             <button
               key={min}
               type="button"
@@ -116,6 +116,23 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
               {min}m
             </button>
           ))}
+        </div>
+        <div className="mt-2 flex items-center gap-2">
+          <span className="text-[11px] text-slate-400">Custom (min):</span>
+          <input
+            type="number"
+            min={1}
+            max={30}
+            step={0.5}
+            value={config.durationMinutes}
+            onChange={(e) => {
+              const val = Number(e.target.value);
+              if (Number.isFinite(val) && val >= 0.5 && val <= 30) {
+                onChange({ durationMinutes: val });
+              }
+            }}
+            className="w-20 rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1 text-xs text-white focus:border-amber-500 focus:outline-none"
+          />
         </div>
       </div>
 

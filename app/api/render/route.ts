@@ -93,10 +93,15 @@ export async function POST(request: Request) {
         ? `VideoOverlay-${parsedDuration}min`
         : compositionId;
 
+    const defaultConcurrency =
+      parsedDuration > 8 ? 12 : parsedDuration > 4 ? 8 : 6;
     const rawConcurrency = process.env.REMOTION_CONCURRENCY
       ? parseInt(process.env.REMOTION_CONCURRENCY, 10)
-      : 6;
-    const concurrency = Math.min(Math.max(1, isNaN(rawConcurrency) ? 6 : rawConcurrency), 8);
+      : defaultConcurrency;
+    const concurrency = Math.min(
+      Math.max(1, isNaN(rawConcurrency) ? defaultConcurrency : rawConcurrency),
+      16
+    );
 
     const { renderId, bucketName } = await renderMediaOnLambda({
       region: config.region as AwsRegion,

@@ -129,7 +129,7 @@ export async function POST(request: Request) {
       }
 
       const byteArray = await s3Obj.Body.transformToByteArray();
-      if (byteArray.byteLength > 18 * 1024 * 1024) {
+      if (byteArray.byteLength > 24 * 1024 * 1024) {
         return NextResponse.json(
           { error: "Audio payload exceeds maximum allowed size for transcription." },
           { status: 413 }
@@ -146,8 +146,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // Sanity limit (~18 MB base64 ≈ 13.5 MB binary)
-    if (audioBase64.length > 18 * 1024 * 1024) {
+    // Sanity limit (~32 MB base64 ≈ 24 MB binary ≈ ~25 min 8 kHz WAV)
+    if (audioBase64.length > 32 * 1024 * 1024) {
       return NextResponse.json(
         { error: "Audio payload exceeds maximum allowed size for transcription." },
         { status: 413 }
