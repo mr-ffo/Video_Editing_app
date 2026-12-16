@@ -26,7 +26,58 @@ async function parseSafeJson(res: Response): Promise<any> {
   }
 }
 
-async function uploadBlobToS3(mediaUrl: string, fallbackName: string): Promise<string> {
+function putBlobWithProgress(
+  uploadUrl: string,
+  blob: Blob,
+  contentType: string,
+  fileName: string,
+  onProgress?: (loaded: number, total: number) => void
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", uploadUrl, true);
+    xhr.setRequestHeader("Content-Type", contentType);
+
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && onProgress) {
+        onProgress(evt.loaded, evt.total);
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve();
+      } else {
+        reject(
+          new Error(
+            `S3 upload rejected "${fileName}" with HTTP ${xhr.status} (${xhr.statusText || "Error"}).`
+          )
+        );
+      }
+    };
+
+    xhr.onerror = () => {
+      const mb = (blob.size / (1024 * 1024)).toFixed(1);
+      reject(
+        new Error(
+          `Network or S3 CORS error while uploading "${fileName}" (${mb} MB) to Amazon S3. Check internet connection and retry.`
+        )
+      );
+    };
+
+    xhr.ontimeout = () => {
+      reject(new Error(`Upload timed out while sending "${fileName}" to S3.`));
+    };
+
+    xhr.send(blob);
+  });
+}
+
+async function uploadBlobToS3(
+  mediaUrl: string,
+  fallbackName: string,
+  onProgress?: (loaded: number, total: number) => void
+): Promise<string> {
   const isRasterDataUrl =
     mediaUrl.startsWith("data:image/png") ||
     mediaUrl.startsWith("data:image/jpeg") ||
@@ -35,33 +86,46 @@ async function uploadBlobToS3(mediaUrl: string, fallbackName: string): Promise<s
 
   if (!mediaUrl.startsWith("blob:") && !isRasterDataUrl) return mediaUrl;
 
-  const blob = await fetch(mediaUrl).then((r) => r.blob());
+  let blob: Blob;
+  try {
+    blob = await fetch(mediaUrl).then((r) => r.blob());
+  } catch (err: unknown) {
+    throw new Error(
+      `Could not read local media "${fallbackName}" (${err instanceof Error ? err.message : "blob expired"}). Please re-select the video.`
+    );
+  }
+
   const contentType = blob.type || "video/mp4";
   const extFromType = contentType.split("/")[1]?.replace("quicktime", "mov") || "mp4";
   const fileName = fallbackName.includes(".")
     ? fallbackName
     : `${fallbackName}.${extFromType}`;
 
-  const uploadRes = await fetch("/api/upload-url", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fileName, contentType }),
-  });
+  let uploadRes: Response;
+  try {
+    uploadRes = await fetch("/api/upload-url", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fileName, contentType }),
+    });
+  } catch (err: unknown) {
+    throw new Error(
+      `Network error reaching /api/upload-url (${err instanceof Error ? err.message : "Failed to fetch"}).`
+    );
+  }
 
   const uploadData = await parseSafeJson(uploadRes);
   if (!uploadRes.ok) {
     throw new Error(uploadData.error || "Failed to get S3 upload URL");
   }
 
-  const s3UploadRes = await fetch(uploadData.uploadUrl, {
-    method: "PUT",
-    headers: { "Content-Type": contentType },
-    body: blob,
-  });
-
-  if (!s3UploadRes.ok) {
-    throw new Error(`Failed to upload "${fileName}" to S3 storage`);
-  }
+  await putBlobWithProgress(
+    uploadData.uploadUrl,
+    blob,
+    contentType,
+    fileName,
+    onProgress
+  );
 
   return (uploadData.readUrl || uploadData.publicUrl) as string;
 }
@@ -115,12 +179,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       // 1. Upload main local blob video if present
       if (config.videoUrl.startsWith("blob:")) {
         setStatusMessage("Uploading your video to Amazon S3...");
-        setProgressPercent(12);
+        setProgressPercent(8);
         finalVideoUrl = await uploadBlobToS3(
           config.videoUrl,
-          config.videoFileName || `video-${Date.now()}.mp4`
+          config.videoFileName || `video-${Date.now()}.mp4`,
+          (loaded, total) => {
+            if (total > 0) {
+              const pct = Math.min(100, Math.round((loaded / total) * 100));
+              const mbLoaded = (loaded / (1024 * 1024)).toFixed(1);
+              const mbTotal = (total / (1024 * 1024)).toFixed(1);
+              setProgressPercent(Math.round(8 + pct * 0.16));
+              setStatusMessage(`Uploading video to S3: ${pct}% (${mbLoaded} / ${mbTotal} MB)...`);
+            }
+          }
         );
-        setProgressPercent(22);
+        setProgressPercent(24);
       }
 
       // 1b. Upload any local blob or raster data image/video popups in AI edit plan
@@ -193,15 +266,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             playbackRate: config.playbackRate,
           };
 
-      const renderRes = await fetch("/api/render", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          compositionId: targetCompositionId,
-          durationMinutes: targetDurationMinutes,
-          inputProps,
-        }),
-      });
+      let renderRes: Response;
+      try {
+        renderRes = await fetch("/api/render", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            compositionId: targetCompositionId,
+            durationMinutes: targetDurationMinutes,
+            inputProps,
+          }),
+        });
+      } catch (netErr: unknown) {
+        throw new Error(
+          `Network error reaching /api/render (${netErr instanceof Error ? netErr.message : "Failed to fetch"}).`
+        );
+      }
 
       const renderData = await parseSafeJson(renderRes);
       if (!renderRes.ok) {
@@ -211,8 +291,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       const { renderId, bucketName } = renderData;
       setStatusMessage("Parallel Lambdas rendering video frames...");
 
-      // 3. Poll progress until complete (with transient error tolerance)
+      // 3. Poll progress until complete (with transient HTTP & network error tolerance)
       let consecutiveErrors = 0;
+      let isFatalFailure = false;
       pollIntervalRef.current = setInterval(async () => {
         try {
           const progressRes = await fetch(
@@ -222,16 +303,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
           if (!progressRes.ok) {
             consecutiveErrors++;
-            if (consecutiveErrors >= 5) {
+            if (consecutiveErrors >= 8) {
+              isFatalFailure = true;
               if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
               throw new Error(progressData.error || "Failed to poll render progress");
             }
-            return; // Ignore transient poll error and retry next tick
+            return;
           }
 
-          consecutiveErrors = 0; // Reset on successful poll
+          consecutiveErrors = 0;
 
           if (progressData.fatalErrorEncountered) {
+            isFatalFailure = true;
             if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
             const errorMsg = Array.isArray(progressData.errors)
               ? progressData.errors.join("; ")
@@ -244,7 +327,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           setProgressPercent(mapped);
 
           if (progressData.chunks) {
-            setStatusMessage(`Rendering chunks in parallel (${Math.round((progressData.overallProgress || 0) * 100)}%)...`);
+            setStatusMessage(
+              `Rendering chunks in parallel (${Math.round((progressData.overallProgress || 0) * 100)}%)...`
+            );
           }
 
           if (progressData.done) {
@@ -256,6 +341,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             setStatusMessage("Render complete! MP4 ready for public sharing & download.");
           }
         } catch (pollErr: unknown) {
+          if (!isFatalFailure) {
+            consecutiveErrors++;
+            if (consecutiveErrors < 8) {
+              setStatusMessage(
+                `Reconnecting to render status (${consecutiveErrors}/8)...`
+              );
+              return;
+            }
+          }
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
           setState("error");
           setErrorMessage(pollErr instanceof Error ? pollErr.message : "Polling failed");

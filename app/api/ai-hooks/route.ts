@@ -3,6 +3,8 @@ import { requireApiAuth } from "../../../src/lib/serverAuth";
 import { analyzeHooksAndEditsWithGemini } from "../../../src/lib/geminiHooks";
 import { sanitizeSubtitles } from "../../../src/lib/geminiTranscriber";
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   try {
     const authError = requireApiAuth(request);

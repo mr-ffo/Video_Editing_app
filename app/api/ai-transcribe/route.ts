@@ -12,6 +12,8 @@ const ALLOWED_AUDIO_MIME_TYPES = [
   "audio/webm",
 ];
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   try {
     const authError = requireApiAuth(request);

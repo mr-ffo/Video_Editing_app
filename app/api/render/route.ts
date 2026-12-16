@@ -3,6 +3,8 @@ import { renderMediaOnLambda, type AwsRegion } from "@remotion/lambda/client";
 import { getAwsConfig, hasAwsCredentials } from "../../../src/lib/awsConfig";
 import { requireApiAuth } from "../../../src/lib/serverAuth";
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   try {
     const authError = requireApiAuth(request);

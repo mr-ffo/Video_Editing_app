@@ -4,6 +4,8 @@ import { generateAiEditWithGemini } from "../../../src/lib/geminiEditor";
 import { sanitizeSubtitles } from "../../../src/lib/geminiTranscriber";
 import type { AiEditRequest } from "../../../src/types/aiEdit";
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   try {
     const authError = requireApiAuth(request);
