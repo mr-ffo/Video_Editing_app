@@ -27,6 +27,7 @@ import {
 import type { StudioProject } from "../src/types/project";
 import type { AspectRatio, SceneItem, SceneTransition } from "../src/types/scene";
 import type { AiEditPlan } from "../src/types/aiEdit";
+import type { UploadedS3Media } from "../src/lib/browserUpload";
 import { TEMPLATE_PROJECTS, type ProjectTemplate } from "../src/data/sceneTemplates";
 
 export default function StudioDashboard() {
@@ -38,7 +39,11 @@ export default function StudioDashboard() {
     config: Partial<StudioConfig>;
     aiEditPlan: AiEditPlan;
     aspectRatio: AspectRatio;
+    localVideoFile?: File | null;
+    pendingVideoUpload?: Promise<UploadedS3Media> | null;
+    onVideoUploadedS3Key?: (uploaded: UploadedS3Media) => void;
   } | null>(null);
+  const [proVideoFile, setProVideoFile] = useState<File | null>(null);
 
   // Project Management State
   const [projects, setProjects] = useState<StudioProject[]>([]);
@@ -216,11 +221,13 @@ export default function StudioDashboard() {
   };
 
   // Video File Selection handler
-  const handleVideoSelected = (fileUrl: string, fileName: string) => {
+  const handleVideoSelected = (fileUrl: string, fileName: string, file?: File) => {
+    setProVideoFile(file || null);
     const updatedConfig: StudioConfig = {
       ...config,
       videoUrl: fileUrl,
       videoFileName: fileName,
+      videoS3Key: undefined,
     };
     handleUpdateConfig(updatedConfig);
   };
@@ -890,6 +897,17 @@ export default function StudioDashboard() {
             : currentAspectRatio
         }
         aiEditPlan={studioMode === "simple" ? aiExportData?.aiEditPlan || null : null}
+        localVideoFile={
+          studioMode === "simple" ? aiExportData?.localVideoFile || null : proVideoFile
+        }
+        pendingVideoUpload={
+          studioMode === "simple" ? aiExportData?.pendingVideoUpload || null : null
+        }
+        onVideoUploadedS3Key={
+          studioMode === "simple"
+            ? aiExportData?.onVideoUploadedS3Key
+            : (uploaded) => handleUpdateConfig({ videoS3Key: uploaded.fileKey })
+        }
       />
     </div>
   );

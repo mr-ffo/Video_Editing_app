@@ -21,6 +21,7 @@ import { ASPECT_RATIOS } from "../../src/types/scene";
 import {
   refreshS3MediaUrls,
   uploadFileOrBlobToS3,
+  type UploadedS3Media,
 } from "../../src/lib/browserUpload";
 import {
   createGuidedProject,
@@ -40,6 +41,9 @@ interface SimpleStudioFlowProps {
     config: Partial<StudioConfig>;
     aiEditPlan: AiEditPlan;
     aspectRatio: AspectRatio;
+    localVideoFile?: File | null;
+    pendingVideoUpload?: Promise<UploadedS3Media> | null;
+    onVideoUploadedS3Key?: (uploaded: UploadedS3Media) => void;
   }) => void;
   onSwitchToPro?: () => void;
 }
@@ -112,6 +116,11 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   const projectsRef = useRef<GuidedProject[]>([]);
   const activeProjectIdRef = useRef<string>("");
   const isSwitchingProjectRef = useRef<boolean>(false);
+  const localVideoFileRef = useRef<{ projectId: string; file: File } | null>(null);
+  const pendingVideoUploadRef = useRef<{
+    projectId: string;
+    promise: Promise<UploadedS3Media>;
+  } | null>(null);
 
   const [stage, setStage] = useState<FlowStage>("setup");
   const [step, setStep] = useState<SetupStep>(1);
@@ -475,6 +484,62 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     setHookAnalysis(null);
   };
 
+  const startBackgroundVideoUpload = (file: File, targetProjectId: string) => {
+    setVideoCloudStatus("☁️ Saving video to cloud: 0%");
+
+    const uploadPromise = uploadFileOrBlobToS3(file, file.name, (loaded, total) => {
+      if (activeProjectIdRef.current !== targetProjectId || total <= 0) return;
+      const pct = Math.min(100, Math.round((loaded / total) * 100));
+      setVideoCloudStatus(`☁️ Saving video to cloud: ${pct}%`);
+    });
+
+    pendingVideoUploadRef.current = {
+      projectId: targetProjectId,
+      promise: uploadPromise,
+    };
+
+    uploadPromise
+      .then((uploaded) => {
+        if (activeProjectIdRef.current === targetProjectId) {
+          setVideoS3Key(uploaded.fileKey);
+          setVideoCloudStatus("☁️ Saved in cloud — no need to re-upload");
+        } else {
+          const nextList = projectsRef.current.map((proj) =>
+            proj.id === targetProjectId
+              ? {
+                  ...proj,
+                  videoS3Key: uploaded.fileKey,
+                  updatedAt: new Date().toISOString(),
+                }
+              : proj
+          );
+          projectsRef.current = nextList;
+          setProjects(nextList);
+          saveGuidedProjectsToStorage(nextList, activeProjectIdRef.current);
+        }
+      })
+      .catch((err: unknown) => {
+        if (activeProjectIdRef.current === targetProjectId) {
+          const msg = err instanceof Error ? err.message : "Cloud backup failed";
+          setVideoCloudStatus(`⚠️ Cloud sync paused (${msg}) — retry or upload on export`);
+        }
+      })
+      .finally(() => {
+        if (pendingVideoUploadRef.current?.promise === uploadPromise) {
+          pendingVideoUploadRef.current = null;
+        }
+      });
+
+    return uploadPromise;
+  };
+
+  const retryVideoCloudUpload = async () => {
+    const activeId = activeProjectIdRef.current;
+    if (localVideoFileRef.current?.projectId === activeId) {
+      await startBackgroundVideoUpload(localVideoFileRef.current.file, activeId);
+    }
+  };
+
   const handleMainVideoFile = async (file: File) => {
     if (!file.type.startsWith("video/")) {
       setAiError("Please select an MP4, WebM, or MOV video file.");
@@ -484,11 +549,11 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     resetTranscriptState();
     const targetProjectId = activeProjectIdRef.current;
     const url = URL.createObjectURL(file);
+    localVideoFileRef.current = { projectId: targetProjectId, file };
     setVideoUrl(url);
     setVideoFileName(file.name);
     setVideoS3Key(undefined);
     setHasCustomVideo(true);
-    setVideoCloudStatus("☁️ Saving video to cloud: 0%");
 
     if (
       !projectName.trim() ||
@@ -508,36 +573,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     });
 
     // Background upload to S3 immediately so reload/push never forces re-upload
-    try {
-      const uploaded = await uploadFileOrBlobToS3(file, file.name, (loaded, total) => {
-        if (activeProjectIdRef.current !== targetProjectId || total <= 0) return;
-        const pct = Math.min(100, Math.round((loaded / total) * 100));
-        setVideoCloudStatus(`☁️ Saving video to cloud: ${pct}%`);
-      });
-
-      if (activeProjectIdRef.current === targetProjectId) {
-        setVideoS3Key(uploaded.fileKey);
-        setVideoCloudStatus("☁️ Saved in cloud — no need to re-upload");
-      } else {
-        const nextList = projectsRef.current.map((proj) =>
-          proj.id === targetProjectId
-            ? {
-                ...proj,
-                videoS3Key: uploaded.fileKey,
-                updatedAt: new Date().toISOString(),
-              }
-            : proj
-        );
-        projectsRef.current = nextList;
-        setProjects(nextList);
-        saveGuidedProjectsToStorage(nextList, activeProjectIdRef.current);
-      }
-    } catch (err: unknown) {
-      if (activeProjectIdRef.current === targetProjectId) {
-        const msg = err instanceof Error ? err.message : "Cloud backup failed";
-        setVideoCloudStatus(`⚠️ Cloud sync paused (${msg}) — will retry on export`);
-      }
-    }
+    await startBackgroundVideoUpload(file, targetProjectId);
   };
 
   const extractCaptionsForCurrentVideo = async (
@@ -1346,6 +1382,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
   const triggerExport = () => {
     if (!aiPlan) return;
+    const exportProjectId = activeProjectIdRef.current;
     const syncedPlan: AiEditPlan = {
       ...aiPlan,
       mediaPopups: aiPlan.mediaPopups.map((popup) => {
@@ -1359,6 +1396,15 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
           : popup;
       }),
     };
+    const activeLocalFile =
+      localVideoFileRef.current?.projectId === exportProjectId
+        ? localVideoFileRef.current.file
+        : null;
+    const activePendingUpload =
+      pendingVideoUploadRef.current?.projectId === exportProjectId
+        ? pendingVideoUploadRef.current.promise
+        : null;
+
     onRequestExport({
       config: {
         compositionId: "VideoOverlay",
@@ -1378,6 +1424,27 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       },
       aiEditPlan: syncedPlan,
       aspectRatio: syncedPlan.aspectRatio,
+      localVideoFile: activeLocalFile,
+      pendingVideoUpload: activePendingUpload,
+      onVideoUploadedS3Key: (uploaded) => {
+        if (activeProjectIdRef.current === exportProjectId) {
+          setVideoS3Key(uploaded.fileKey);
+          setVideoCloudStatus("☁️ Saved in cloud — no need to re-upload");
+        } else {
+          const nextList = projectsRef.current.map((proj) =>
+            proj.id === exportProjectId
+              ? {
+                  ...proj,
+                  videoS3Key: uploaded.fileKey,
+                  updatedAt: new Date().toISOString(),
+                }
+              : proj
+          );
+          projectsRef.current = nextList;
+          setProjects(nextList);
+          saveGuidedProjectsToStorage(nextList, activeProjectIdRef.current);
+        }
+      },
     });
   };
 
@@ -2086,17 +2153,40 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
               <div className="text-3xl mb-2">📹</div>
               {hasCustomVideo ? (
-                <div className="space-y-1.5">
-                  <p className="text-sm font-bold text-emerald-400">✓ {videoFileName}</p>
-                  <p className="text-xs text-slate-400">
-                    Duration: {formatClock(videoDurationSeconds)} • Format: {aspectRatio} (click to change)
-                  </p>
-                  {(videoCloudStatus || videoS3Key) && (
-                    <p className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-0.5 text-[11px] font-semibold text-emerald-300">
-                      {videoCloudStatus || "☁️ Saved in cloud — no need to re-upload"}
+                !videoUrl && !videoS3Key ? (
+                  <div className="space-y-1.5">
+                    <p className="text-sm font-bold text-amber-400">⚠️ {videoFileName}</p>
+                    <p className="text-xs text-amber-200/90">
+                      Browser preview cleared before cloud save finished — click here to re-select this video once (your captions &amp; AI images are kept).
                     </p>
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <p className="text-sm font-bold text-emerald-400">✓ {videoFileName}</p>
+                    <p className="text-xs text-slate-400">
+                      Duration: {formatClock(videoDurationSeconds)} • Format: {aspectRatio} (click to change)
+                    </p>
+                    {(videoCloudStatus || videoS3Key) && (
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <p className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-0.5 text-[11px] font-semibold text-emerald-300">
+                          {videoCloudStatus || "☁️ Saved in cloud — no need to re-upload"}
+                        </p>
+                        {videoCloudStatus?.startsWith("⚠️") && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void retryVideoCloudUpload();
+                            }}
+                            className="rounded-full bg-blue-600 px-3 py-0.5 text-[11px] font-bold text-white hover:bg-blue-500 cursor-pointer"
+                          >
+                            ↻ Retry Cloud Save
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
               ) : (
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-white">

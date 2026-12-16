@@ -4,7 +4,7 @@ import React, { useRef, useState } from "react";
 
 interface DropzoneProps {
   currentFileName?: string;
-  onVideoSelected: (url: string, fileName: string) => void;
+  onVideoSelected: (url: string, fileName: string, file?: File) => void;
 }
 
 export const Dropzone: React.FC<DropzoneProps> = ({
@@ -20,7 +20,7 @@ export const Dropzone: React.FC<DropzoneProps> = ({
       return;
     }
     const url = URL.createObjectURL(file);
-    onVideoSelected(url, file.name);
+    onVideoSelected(url, file.name, file);
   };
 
   const handleDrop = (e: React.DragEvent) => {

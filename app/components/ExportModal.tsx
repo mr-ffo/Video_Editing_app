@@ -9,6 +9,7 @@ import {
   parseSafeJson,
   refreshS3MediaUrls,
   uploadFileOrBlobToS3,
+  type UploadedS3Media,
 } from "../../src/lib/browserUpload";
 
 interface ExportModalProps {
@@ -18,6 +19,9 @@ interface ExportModalProps {
   scenes?: SceneItem[];
   aspectRatio?: AspectRatio;
   aiEditPlan?: AiEditPlan | null;
+  localVideoFile?: File | null;
+  pendingVideoUpload?: Promise<UploadedS3Media> | null;
+  onVideoUploadedS3Key?: (uploaded: UploadedS3Media) => void;
 }
 
 type ExportState = "idle" | "uploading" | "rendering" | "completed" | "error";
@@ -29,6 +33,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   scenes = [],
   aspectRatio = "16:9",
   aiEditPlan = null,
+  localVideoFile = null,
+  pendingVideoUpload = null,
+  onVideoUploadedS3Key,
 }) => {
   const [state, setState] = useState<ExportState>("idle");
   const [statusMessage, setStatusMessage] = useState<string>("");
@@ -37,12 +44,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [copiedPublicUrl, setCopiedPublicUrl] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [overrideFile, setOverrideFile] = useState<File | null>(null);
+  const retryFileInputRef = useRef<HTMLInputElement>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    if (!isOpen && pollIntervalRef.current) {
-      clearInterval(pollIntervalRef.current);
-      pollIntervalRef.current = null;
+    if (!isOpen) {
+      setOverrideFile(null);
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
     }
     return () => {
       if (pollIntervalRef.current) {
@@ -54,7 +66,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   if (!isOpen) return null;
 
-  const startRender = async () => {
+  const startRender = async (explicitFile?: File) => {
     try {
       if (pollIntervalRef.current) {
         clearInterval(pollIntervalRef.current);
@@ -67,40 +79,97 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       setErrorMessage(null);
 
       let finalVideoUrl = config.videoUrl;
+      const fileToUpload = explicitFile || overrideFile || localVideoFile;
 
-      // 1. Reuse existing S3 key if already saved in cloud; otherwise upload local blob once
-      if (config.videoS3Key) {
+      // 1. Reuse saved S3 key first; otherwise await in-flight upload or upload raw File directly
+      if (!explicitFile && config.videoS3Key) {
         setStatusMessage("Refreshing saved video URL from Amazon S3...");
         setProgressPercent(18);
         const refreshed = await refreshS3MediaUrls([config.videoS3Key]);
         if (refreshed[config.videoS3Key]) {
           finalVideoUrl = refreshed[config.videoS3Key];
-        } else if (config.videoUrl.startsWith("blob:")) {
+        } else if (fileToUpload) {
           const uploaded = await uploadFileOrBlobToS3(
-            config.videoUrl,
-            config.videoFileName || `video-${Date.now()}.mp4`
+            fileToUpload,
+            fileToUpload.name || config.videoFileName || `video-${Date.now()}.mp4`,
+            (loaded, total) => {
+              if (total > 0) {
+                const pct = Math.min(100, Math.round((loaded / total) * 100));
+                const mbLoaded = (loaded / (1024 * 1024)).toFixed(1);
+                const mbTotal = (total / (1024 * 1024)).toFixed(1);
+                setProgressPercent(Math.round(8 + pct * 0.16));
+                setStatusMessage(`Uploading video to S3: ${pct}% (${mbLoaded} / ${mbTotal} MB)...`);
+              }
+            }
           );
+          onVideoUploadedS3Key?.(uploaded);
           finalVideoUrl = uploaded.readUrl;
+        } else {
+          finalVideoUrl = "";
         }
         setProgressPercent(24);
-      } else if (config.videoUrl.startsWith("blob:")) {
-        setStatusMessage("Uploading your video to Amazon S3...");
-        setProgressPercent(8);
-        const uploaded = await uploadFileOrBlobToS3(
-          config.videoUrl,
-          config.videoFileName || `video-${Date.now()}.mp4`,
-          (loaded, total) => {
-            if (total > 0) {
-              const pct = Math.min(100, Math.round((loaded / total) * 100));
-              const mbLoaded = (loaded / (1024 * 1024)).toFixed(1);
-              const mbTotal = (total / (1024 * 1024)).toFixed(1);
-              setProgressPercent(Math.round(8 + pct * 0.16));
-              setStatusMessage(`Uploading video to S3: ${pct}% (${mbLoaded} / ${mbTotal} MB)...`);
+      } else if (!explicitFile && pendingVideoUpload) {
+        setStatusMessage("Finishing in-progress upload to Amazon S3...");
+        setProgressPercent(14);
+        try {
+          const uploaded = await pendingVideoUpload;
+          onVideoUploadedS3Key?.(uploaded);
+          finalVideoUrl = uploaded.readUrl;
+          setProgressPercent(24);
+        } catch {
+          // Fall through to direct upload below
+        }
+      }
+
+      const needsUpload =
+        Boolean(explicitFile) ||
+        !finalVideoUrl ||
+        finalVideoUrl.startsWith("blob:");
+
+      if (needsUpload) {
+        if (fileToUpload) {
+          setStatusMessage(`Uploading "${fileToUpload.name}" to Amazon S3...`);
+          setProgressPercent(8);
+          const uploaded = await uploadFileOrBlobToS3(
+            fileToUpload,
+            fileToUpload.name || config.videoFileName || `video-${Date.now()}.mp4`,
+            (loaded, total) => {
+              if (total > 0) {
+                const pct = Math.min(100, Math.round((loaded / total) * 100));
+                const mbLoaded = (loaded / (1024 * 1024)).toFixed(1);
+                const mbTotal = (total / (1024 * 1024)).toFixed(1);
+                setProgressPercent(Math.round(8 + pct * 0.16));
+                setStatusMessage(`Uploading video to S3: ${pct}% (${mbLoaded} / ${mbTotal} MB)...`);
+              }
             }
-          }
-        );
-        finalVideoUrl = uploaded.readUrl;
-        setProgressPercent(24);
+          );
+          onVideoUploadedS3Key?.(uploaded);
+          finalVideoUrl = uploaded.readUrl;
+          setProgressPercent(24);
+        } else if (finalVideoUrl.startsWith("blob:")) {
+          setStatusMessage("Uploading your video to Amazon S3...");
+          setProgressPercent(8);
+          const uploaded = await uploadFileOrBlobToS3(
+            finalVideoUrl,
+            config.videoFileName || `video-${Date.now()}.mp4`,
+            (loaded, total) => {
+              if (total > 0) {
+                const pct = Math.min(100, Math.round((loaded / total) * 100));
+                const mbLoaded = (loaded / (1024 * 1024)).toFixed(1);
+                const mbTotal = (total / (1024 * 1024)).toFixed(1);
+                setProgressPercent(Math.round(8 + pct * 0.16));
+                setStatusMessage(`Uploading video to S3: ${pct}% (${mbLoaded} / ${mbTotal} MB)...`);
+              }
+            }
+          );
+          onVideoUploadedS3Key?.(uploaded);
+          finalVideoUrl = uploaded.readUrl;
+          setProgressPercent(24);
+        } else {
+          throw new Error(
+            `Could not read local media "${config.videoFileName || "video"}" because the temporary preview expired before cloud upload completed. Use the button below to re-select it once.`
+          );
+        }
       }
 
       // 1b. Refresh saved S3 popup keys or upload any remaining local blob/raster popups
@@ -401,10 +470,33 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           )}
 
           {state === "error" && (
-            <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-xs text-red-200">
-              <p className="font-bold text-red-400 mb-1">Render Failed</p>
-              <p className="text-[11px] leading-relaxed text-red-300">{errorMessage}</p>
-              <div className="mt-3 rounded-lg border border-red-500/20 bg-slate-950/70 p-2 text-[10px] text-slate-400">
+            <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-xs text-red-200 space-y-3">
+              <div>
+                <p className="font-bold text-red-400 mb-1">Render Failed</p>
+                <p className="text-[11px] leading-relaxed text-red-300">{errorMessage}</p>
+              </div>
+              <input
+                ref={retryFileInputRef}
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime"
+                className="hidden"
+                onChange={(e) => {
+                  const picked = e.target.files?.[0];
+                  e.target.value = "";
+                  if (picked) {
+                    setOverrideFile(picked);
+                    void startRender(picked);
+                  }
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => retryFileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-[11px] font-bold text-white hover:bg-emerald-500 transition-colors cursor-pointer"
+              >
+                📁 Re-select Video File &amp; Retry Export
+              </button>
+              <div className="rounded-lg border border-red-500/20 bg-slate-950/70 p-2 text-[10px] text-slate-400">
                 Ensure <code className="text-amber-400">REMOTION_AWS_ACCESS_KEY_ID</code>, <code className="text-amber-400">REMOTION_AWS_SECRET_ACCESS_KEY</code>, <code className="text-amber-400">REMOTION_FUNCTION_NAME</code>, and <code className="text-amber-400">REMOTION_SERVE_URL</code> are defined in your <code className="text-blue-400">.env</code> file.
               </div>
             </div>
@@ -423,7 +515,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           {state === "idle" && (
             <button
               type="button"
-              onClick={startRender}
+              onClick={() => startRender()}
               className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-blue-600/30 hover:from-blue-500 hover:to-indigo-500 transition-all"
             >
               Start Cloud Render
@@ -432,7 +524,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           {state === "error" && (
             <button
               type="button"
-              onClick={startRender}
+              onClick={() => startRender()}
               className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-500 transition-colors"
             >
               Retry

@@ -68,6 +68,41 @@ function putBlobWithProgress(
   });
 }
 
+function readBlobWithXhr(url: string): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.responseType = "blob";
+    xhr.onload = () => {
+      if ((xhr.status === 200 || xhr.status === 0) && xhr.response instanceof Blob) {
+        resolve(xhr.response);
+      } else {
+        reject(new Error(`XHR blob read status ${xhr.status}`));
+      }
+    };
+    xhr.onerror = () => reject(new Error("XHR blob read failed"));
+    xhr.send();
+  });
+}
+
+async function readBlobFromUrl(url: string, fallbackName: string): Promise<Blob> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return await res.blob();
+  } catch (fetchErr: unknown) {
+    try {
+      return await readBlobWithXhr(url);
+    } catch {
+      throw new Error(
+        `Could not read local media "${fallbackName}" (${fetchErr instanceof Error ? fetchErr.message : "blob expired"}). Please re-select the file.`
+      );
+    }
+  }
+}
+
 /**
  * Uploads a File/Blob or blob:/data:image/* URL directly to S3 via /api/upload-url.
  * Returns { readUrl, fileKey, publicUrl }.
@@ -77,18 +112,10 @@ export async function uploadFileOrBlobToS3(
   fallbackName: string,
   onProgress?: (loaded: number, total: number) => void
 ): Promise<UploadedS3Media> {
-  let blob: Blob;
-  if (typeof source === "string") {
-    try {
-      blob = await fetch(source).then((r) => r.blob());
-    } catch (err: unknown) {
-      throw new Error(
-        `Could not read local media "${fallbackName}" (${err instanceof Error ? err.message : "blob expired"}). Please re-select the file.`
-      );
-    }
-  } else {
-    blob = source;
-  }
+  const blob: Blob =
+    typeof source === "string"
+      ? await readBlobFromUrl(source, fallbackName)
+      : source;
 
   const contentType = blob.type || "video/mp4";
   const extFromType = contentType.split("/")[1]?.replace("quicktime", "mov") || "mp4";
@@ -156,6 +183,10 @@ export async function refreshS3MediaUrls(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ fileKeys: unique }),
   });
+
+  if (res.status === 401) {
+    throw new Error("Studio session expired — please log in again.");
+  }
 
   if (!res.ok) {
     return {};
