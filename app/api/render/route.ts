@@ -105,6 +105,20 @@ export async function POST(request: Request) {
       16
     );
 
+    const rawCacheBytes = process.env.REMOTION_OFFTHREAD_VIDEO_CACHE_BYTES
+      ? parseInt(process.env.REMOTION_OFFTHREAD_VIDEO_CACHE_BYTES, 10)
+      : 512 * 1024 * 1024;
+    const offthreadVideoCacheSizeInBytes =
+      Number.isFinite(rawCacheBytes) && rawCacheBytes > 0
+        ? rawCacheBytes
+        : 512 * 1024 * 1024;
+
+    const rawThreads = process.env.REMOTION_OFFTHREAD_VIDEO_THREADS
+      ? parseInt(process.env.REMOTION_OFFTHREAD_VIDEO_THREADS, 10)
+      : 1;
+    const offthreadVideoThreads =
+      Number.isFinite(rawThreads) && rawThreads >= 1 ? rawThreads : 1;
+
     const { renderId, bucketName } = await renderMediaOnLambda({
       region: config.region as AwsRegion,
       functionName: config.functionName,
@@ -114,6 +128,9 @@ export async function POST(request: Request) {
       codec: "h264",
       privacy: "no-acl",
       concurrency,
+      offthreadVideoCacheSizeInBytes,
+      offthreadVideoThreads,
+      maxRetries: 2,
       downloadBehavior: {
         type: "download",
         fileName: `${resolvedComposition}-${Date.now()}.mp4`,
