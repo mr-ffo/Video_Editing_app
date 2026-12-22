@@ -95,23 +95,31 @@ export async function POST(request: Request) {
         ? `VideoOverlay-${parsedDuration}min`
         : compositionId;
 
-    const defaultConcurrency =
-      parsedDuration > 8 ? 12 : parsedDuration > 4 ? 8 : 6;
+    // Parallelizing with framesPerLambda keeps total GB-seconds essentially the same
+    // (same AWS Free Tier usage) while preventing single-worker Lambda timeouts on long videos.
+    const rawFramesPerLambda = process.env.REMOTION_FRAMES_PER_LAMBDA
+      ? parseInt(process.env.REMOTION_FRAMES_PER_LAMBDA, 10)
+      : 200;
+    const framesPerLambda = Math.min(
+      Math.max(40, isNaN(rawFramesPerLambda) ? 200 : rawFramesPerLambda),
+      600
+    );
+
     const rawConcurrency = process.env.REMOTION_CONCURRENCY
       ? parseInt(process.env.REMOTION_CONCURRENCY, 10)
-      : defaultConcurrency;
-    const concurrency = Math.min(
-      Math.max(1, isNaN(rawConcurrency) ? defaultConcurrency : rawConcurrency),
-      16
-    );
+      : NaN;
+    const explicitConcurrency =
+      Number.isFinite(rawConcurrency) && rawConcurrency >= 1
+        ? Math.min(rawConcurrency, 100)
+        : undefined;
 
     const rawCacheBytes = process.env.REMOTION_OFFTHREAD_VIDEO_CACHE_BYTES
       ? parseInt(process.env.REMOTION_OFFTHREAD_VIDEO_CACHE_BYTES, 10)
-      : 512 * 1024 * 1024;
+      : 256 * 1024 * 1024;
     const offthreadVideoCacheSizeInBytes =
       Number.isFinite(rawCacheBytes) && rawCacheBytes > 0
         ? rawCacheBytes
-        : 512 * 1024 * 1024;
+        : 256 * 1024 * 1024;
 
     const rawThreads = process.env.REMOTION_OFFTHREAD_VIDEO_THREADS
       ? parseInt(process.env.REMOTION_OFFTHREAD_VIDEO_THREADS, 10)
@@ -126,8 +134,10 @@ export async function POST(request: Request) {
       composition: resolvedComposition,
       inputProps: inputProps as Record<string, unknown>,
       codec: "h264",
+      x264Preset: "veryfast",
+      jpegQuality: 80,
       privacy: "no-acl",
-      concurrency,
+      ...(explicitConcurrency ? { concurrency: explicitConcurrency } : { framesPerLambda }),
       offthreadVideoCacheSizeInBytes,
       offthreadVideoThreads,
       maxRetries: 2,

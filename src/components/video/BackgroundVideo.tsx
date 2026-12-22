@@ -24,7 +24,6 @@ export interface BackgroundVideoProps {
  */
 export const BackgroundVideo: React.FC<BackgroundVideoProps> = ({
   src = "test-video.mp4",
-  durationInFrames,
   objectFit = "cover",
   style,
   volume = 1,
@@ -32,16 +31,21 @@ export const BackgroundVideo: React.FC<BackgroundVideoProps> = ({
   muted = false,
   vignette = true,
   brandTintOpacity = 0.04,
-  grain = true,
+  grain = false,
 }) => {
+  const trimmedSrc = src ? src.trim() : "";
+  if (!trimmedSrc) {
+    return null;
+  }
+
   // If src does not start with http/https/blob, resolve via staticFile
   const resolvedSrc =
-    src.startsWith("http://") ||
-    src.startsWith("https://") ||
-    src.startsWith("blob:") ||
-    src.startsWith("data:")
-      ? src
-      : staticFile(src);
+    trimmedSrc.startsWith("http://") ||
+    trimmedSrc.startsWith("https://") ||
+    trimmedSrc.startsWith("blob:") ||
+    trimmedSrc.startsWith("data:")
+      ? trimmedSrc
+      : staticFile(trimmedSrc);
 
   return (
     <div
@@ -57,7 +61,6 @@ export const BackgroundVideo: React.FC<BackgroundVideoProps> = ({
     >
       <OffthreadVideo
         src={resolvedSrc}
-        durationInFrames={durationInFrames}
         volume={volume}
         playbackRate={playbackRate}
         muted={muted}

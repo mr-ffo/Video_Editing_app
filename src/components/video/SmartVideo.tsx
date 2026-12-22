@@ -54,20 +54,25 @@ export const SmartVideo: React.FC<SmartVideoProps> = ({
   punchInOnCuts = true,
   vignette = true,
   brandTintOpacity = 0.04,
-  grain = true,
+  grain = false,
   style,
 }) => {
   const { fps, durationInFrames: configDuration } = useVideoConfig();
   const duration = totalDurationInFrames ?? configDuration ?? 1800;
 
+  const trimmedSrc = src ? src.trim() : "";
+  if (!trimmedSrc) {
+    return null;
+  }
+
   // Resolve source URL
   const resolvedSrc =
-    src.startsWith("http://") ||
-    src.startsWith("https://") ||
-    src.startsWith("blob:") ||
-    src.startsWith("data:")
-      ? src
-      : staticFile(src);
+    trimmedSrc.startsWith("http://") ||
+    trimmedSrc.startsWith("https://") ||
+    trimmedSrc.startsWith("blob:") ||
+    trimmedSrc.startsWith("data:")
+      ? trimmedSrc
+      : staticFile(trimmedSrc);
 
   // 1. Auto-detect silence and filler words from word timestamps if provided
   const detectedCuts = words

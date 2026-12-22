@@ -1603,7 +1603,24 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Center-Left: Video Player Preview */}
-          <div className="lg:col-span-7 rounded-2xl border border-slate-800/80 bg-slate-900/50 p-5 flex flex-col items-center">
+          <div className="lg:col-span-7 rounded-2xl border border-slate-800/80 bg-slate-900/50 p-5 flex flex-col items-center gap-3">
+            {!videoUrl && (
+              <div className="w-full rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  ⚠️ Main video source is not loaded (preview cleared before cloud save). Re-select your video in Step 1 to see &amp; hear it underneath your edits.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep(1);
+                    setStage("setup");
+                  }}
+                  className="rounded-lg bg-amber-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-amber-500 cursor-pointer shrink-0"
+                >
+                  Go to Step 1
+                </button>
+              </div>
+            )}
             <div
               className={`relative ${containerClass} rounded-2xl overflow-hidden border border-slate-700/70 bg-black shadow-2xl`}
             >
@@ -1623,7 +1640,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               />
             </div>
 
-            <p className="mt-3 text-xs text-slate-400 text-center">
+            <p className="text-xs text-slate-400 text-center">
               Press play to review your AI-edited video. Toggle or click any timestamp on the right to jump straight to it.
             </p>
           </div>
