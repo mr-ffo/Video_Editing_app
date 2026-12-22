@@ -100,6 +100,18 @@ export interface SubtitleSegment {
   text: string;
 }
 
+export type SubtitleStyle = "standard" | "attention";
+export type AttentionAccent = "yellow" | "cyan" | "green" | "rose";
+
+export interface AttentionWordCue {
+  id: string;
+  text: string;
+  atSeconds: number;
+  durationSeconds: number;
+  color?: string;
+  position?: "center" | "lower" | "upper";
+}
+
 export interface KeywordPopupRequest {
   id: string;
   keyword: string;
@@ -163,6 +175,10 @@ export interface AiEditPlan {
   keywordCues: KeywordCue[];
   subtitlesEnabled?: boolean;
   subtitles?: SubtitleSegment[];
+  subtitleStyle?: SubtitleStyle;
+  attentionAccent?: AttentionAccent;
+  attentionWordsEnabled?: boolean;
+  attentionWords?: AttentionWordCue[];
   zoomCues?: ZoomCue[];
   retentionHooks?: RetentionHookCue[];
   cuts?: CutRegion[];
@@ -199,4 +215,7 @@ export interface AiEditRequest {
   trimSilenceAndFillers?: boolean;
   enableAutoZoom?: boolean;
   enableRetentionHooks?: boolean;
+  subtitleStyle?: SubtitleStyle;
+  attentionAccent?: AttentionAccent;
+  attentionWordsEnabled?: boolean;
 }

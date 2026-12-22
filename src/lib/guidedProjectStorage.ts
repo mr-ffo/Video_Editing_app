@@ -1,9 +1,11 @@
 import type {
   AiEditPlan,
+  AttentionAccent,
   HookAnalysisResult,
   KeywordPopupRequest,
   MediaPopupAsset,
   SubtitleSegment,
+  SubtitleStyle,
 } from "../types/aiEdit";
 import type { AspectRatio } from "../types/scene";
 import type { CutRegion } from "../types/video";
@@ -55,6 +57,9 @@ export interface GuidedProject {
   autoGenerateKeywordImages: boolean;
   enableAutoZoom: boolean;
   enableRetentionHooks: boolean;
+  subtitleStyle?: SubtitleStyle;
+  attentionAccent?: AttentionAccent;
+  attentionWordsEnabled?: boolean;
   aiPlan: AiEditPlan | null;
   modelUsed: string;
 }
@@ -104,6 +109,9 @@ export function createGuidedProject(
     autoGenerateKeywordImages: true,
     enableAutoZoom: true,
     enableRetentionHooks: true,
+    subtitleStyle: "attention",
+    attentionAccent: "yellow",
+    attentionWordsEnabled: true,
     aiPlan: null,
     modelUsed: "",
   };

@@ -1,10 +1,15 @@
 import type {
   AiEditPlan,
   AiEditRequest,
+  AttentionAccent,
+  AttentionWordCue,
+  KeywordPopupRequest,
   MediaPopupAnimation,
   MediaPopupCue,
   MediaPopupLayout,
   RetentionHookCue,
+  SubtitleSegment,
+  SubtitleStyle,
   ZoomCue,
 } from "../types/aiEdit";
 import type { KeywordCue } from "../types/callout";
@@ -44,6 +49,119 @@ const VALID_ANIMATIONS: MediaPopupAnimation[] = [
   "slide-up",
   "zoom",
 ];
+
+const VALID_ACCENTS: AttentionAccent[] = ["yellow", "cyan", "green", "rose"];
+
+const ACCENT_HEX: Record<AttentionAccent, string> = {
+  yellow: "#facc15",
+  cyan: "#22d3ee",
+  green: "#4ade80",
+  rose: "#fb7185",
+};
+
+const STOP_WORDS = new Set([
+  "this", "that", "with", "from", "have", "will", "your", "they", "them",
+  "what", "when", "where", "which", "about", "there", "their", "would",
+  "could", "should", "into", "just", "like", "know", "really", "very",
+  "some", "more", "also", "then", "than", "been", "being", "here", "going",
+]);
+
+/**
+ * Deterministically picks high-impact 1-3 word attention popups from selected keywords
+ * and subtitles with 0 extra AI tokens spent.
+ */
+export function buildAttentionWordsFromSubtitles(
+  subtitles: SubtitleSegment[] = [],
+  selectedKeywords: KeywordPopupRequest[] = [],
+  totalSec: number = 60,
+  accent: AttentionAccent = "yellow",
+  maxCount: number = 12
+): AttentionWordCue[] {
+  const results: AttentionWordCue[] = [];
+  const usedTimes: number[] = [];
+  const usedTexts = new Set<string>();
+  const accentColor = ACCENT_HEX[accent] || ACCENT_HEX.yellow;
+
+  const canPlace = (t: number, label: string) => {
+    const key = label.toLowerCase().trim();
+    if (!key || usedTexts.has(key)) return false;
+    if (t < 0.8 || t > Math.max(1, totalSec - 1.2)) return false;
+    return usedTimes.every((prev) => Math.abs(prev - t) >= 4.5);
+  };
+
+  // 1. Prioritize user/AI selected keywords first (shortened to 1-3 punchy words)
+  for (const kw of selectedKeywords) {
+    if (results.length >= maxCount) break;
+    const words = kw.keyword
+      .replace(/[^\w\s%$!+-]/g, "")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    const label = words.slice(0, 3).join(" ").toUpperCase();
+    const t = clamp(Number(kw.atSeconds) || 0, 0, Math.max(0, totalSec - 1.2));
+    if (label && canPlace(t, label)) {
+      usedTimes.push(t);
+      usedTexts.add(label.toLowerCase());
+      results.push({
+        id: `attn-kw-${results.length + 1}`,
+        text: label,
+        atSeconds: Number(t.toFixed(1)),
+        durationSeconds: 1.2,
+        color: results.length % 3 === 1 ? "#22d3ee" : accentColor,
+        position: "center",
+      });
+    }
+  }
+
+  // 2. Pull standout numbers, percentages, or punchy phrases from subtitles
+  const emphasisRegex = /(\$?\d+[%kKmMxX+]?|\b(?:zero|never|always|secret|critical|fast|free|instant|mistake|stop|warning|huge|massive|production|security|scalable)\b)/i;
+  for (const seg of subtitles) {
+    if (results.length >= maxCount) break;
+    const rawText = seg.text.trim();
+    if (!rawText) continue;
+
+    let chosen = "";
+    const match = rawText.match(emphasisRegex);
+    if (match && match[0]) {
+      const idx = rawText.toLowerCase().indexOf(match[0].toLowerCase());
+      const wordsBefore = rawText.slice(0, idx).trim().split(/\s+/).filter(Boolean);
+      const wordsAfter = rawText.slice(idx + match[0].length).trim().split(/\s+/).filter(Boolean);
+      const snippet = [
+        match[0],
+        ...(wordsAfter.length > 0 && wordsAfter[0].length <= 8 ? [wordsAfter[0]] : []),
+      ]
+        .join(" ")
+        .replace(/[^\w\s%$!+-]/g, "")
+        .trim();
+      chosen = snippet || wordsBefore[wordsBefore.length - 1] || "";
+    } else {
+      const candidates = rawText
+        .replace(/[^\w\s]/g, "")
+        .split(/\s+/)
+        .filter((w) => w.length >= 6 && !STOP_WORDS.has(w.toLowerCase()));
+      if (candidates.length > 0) {
+        chosen = candidates.sort((a, b) => b.length - a.length)[0];
+      }
+    }
+
+    const label = chosen.split(/\s+/).slice(0, 2).join(" ").toUpperCase();
+    const mid = (seg.startSeconds + Math.min(seg.endSeconds, seg.startSeconds + 2)) / 2;
+    if (label && label.length >= 2 && canPlace(mid, label)) {
+      usedTimes.push(mid);
+      usedTexts.add(label.toLowerCase());
+      results.push({
+        id: `attn-sub-${results.length + 1}`,
+        text: label,
+        atSeconds: Number(mid.toFixed(1)),
+        durationSeconds: 1.1,
+        color: results.length % 3 === 1 ? "#22d3ee" : accentColor,
+        position: "center",
+      });
+    }
+  }
+
+  return results.sort((a, b) => a.atSeconds - b.atSeconds);
+}
 
 const clamp = (val: number, min: number, max: number) =>
   Math.min(max, Math.max(min, val));
@@ -646,6 +764,65 @@ export function sanitizeAiEditPlan(
   const subtitlesEnabled =
     subtitles.length > 0 ? raw.subtitlesEnabled !== false : false;
 
+  const subtitleStyle: SubtitleStyle =
+    request.subtitleStyle === "attention" || raw.subtitleStyle === "attention"
+      ? "attention"
+      : "standard";
+
+  const requestedAccent = request.attentionAccent || (raw.attentionAccent as AttentionAccent);
+  const attentionAccent: AttentionAccent = VALID_ACCENTS.includes(requestedAccent)
+    ? requestedAccent
+    : "yellow";
+
+  const attentionWordsEnabled =
+    request.attentionWordsEnabled !== undefined
+      ? request.attentionWordsEnabled
+      : raw.attentionWordsEnabled !== false;
+
+  const rawAttentionWords = Array.isArray(raw.attentionWords) ? raw.attentionWords : [];
+  let attentionWords: AttentionWordCue[] = rawAttentionWords
+    .slice(0, 18)
+    .filter((w): w is Record<string, unknown> => Boolean(w && typeof w === "object" && typeof (w as Record<string, unknown>).text === "string"))
+    .map((w, idx) => {
+      const cleanText = String(w.text).trim().replace(/\s+/g, " ").slice(0, 28).toUpperCase();
+      const at = clamp(Number(w.atSeconds ?? 4 + idx * 5), 0.5, Math.max(0.5, totalSec - 1));
+      const dur = clamp(Number(w.durationSeconds ?? 1.2), 0.6, 2.6);
+      const pos: AttentionWordCue["position"] =
+        w.position === "upper" || w.position === "lower" ? w.position : "center";
+      const color =
+        typeof w.color === "string" && /^#[0-9a-fA-F]{3,8}$/.test(w.color.trim())
+          ? w.color.trim()
+          : ACCENT_HEX[attentionAccent];
+      return {
+        id: typeof w.id === "string" && w.id ? w.id : `attn-${idx + 1}`,
+        text: cleanText,
+        atSeconds: Number(at.toFixed(1)),
+        durationSeconds: Number(dur.toFixed(1)),
+        color,
+        position: pos,
+      };
+    })
+    .filter((w) => w.text.length > 0);
+
+  if (attentionWordsEnabled && attentionWords.length === 0 && (subtitles.length > 0 || (request.selectedKeywords?.length || 0) > 0)) {
+    attentionWords = buildAttentionWordsFromSubtitles(
+      subtitles,
+      request.selectedKeywords || [],
+      effectiveDuration,
+      attentionAccent
+    );
+  } else if (trimSilenceAndFillers && attentionWords.length > 0) {
+    attentionWords = attentionWords
+      .map((w) => ({
+        ...w,
+        atSeconds: Math.min(
+          Math.max(0, effectiveDuration - 0.8),
+          remapSecondsForCuts(w.atSeconds, cuts, totalSec, 30)
+        ),
+      }))
+      .filter((w) => w.atSeconds < effectiveDuration);
+  }
+
   return {
     summary,
     episodeTitle,
@@ -657,6 +834,10 @@ export function sanitizeAiEditPlan(
     keywordCues: remappedKeywords,
     subtitlesEnabled,
     subtitles,
+    subtitleStyle,
+    attentionAccent,
+    attentionWordsEnabled,
+    attentionWords,
     zoomCues,
     retentionHooks,
     cuts: trimSilenceAndFillers ? cuts : undefined,
@@ -748,12 +929,16 @@ RULES:
 9. Set "terminal.enabled" to true ONLY if captions discuss CLI commands, deployments, or code steps. Otherwise set "terminal": { "enabled": false, "title": "", "commands": [], "atSeconds": 0, "durationSeconds": 4 }.
 10. Include an "outro" in the final 3 seconds unless videoDurationSeconds < 12.
 11. Set "subtitlesEnabled": ${hasTranscript ? "true" : "false"}.
+12. ${req.attentionWordsEnabled !== false ? 'Add 4 to 12 giant slam-in "attentionWords" (1 to 3 punchy uppercase words like "ZERO DOWNTIME", "99.9%", "STOP DOING THIS", "FREE TIER") timed right on dramatic emphasis words, numbers, warnings, or key takeaways. Space them at least 4 seconds apart.' : 'Set "attentionWords": [].'}
 
 Return STRICT JSON matching this schema (no markdown commentary):
 {
   "summary": "1-2 friendly sentences summarizing the edits made",
   "episodeTitle": "Short punchy title",
   "subtitlesEnabled": ${hasTranscript ? "true" : "false"},
+  "attentionWords": [
+    { "text": "ZERO DOWNTIME", "atSeconds": 5.2, "durationSeconds": 1.2, "position": "center" }
+  ],
   "intro": { "enabled": true, "title": "...", "subtitle": "...", "atSeconds": 0, "durationSeconds": 3.5 },
   "lowerThird": { "enabled": true, "name": "${req.speakerName}", "role": "${req.speakerRole}", "atSeconds": 3.2, "durationSeconds": 5 },
   "mediaPopups": [

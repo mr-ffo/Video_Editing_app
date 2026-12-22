@@ -5,12 +5,16 @@ import { Player, type PlayerRef } from "@remotion/player";
 import { AdaptiveVideoOverlay } from "../../src/compositions/AdaptiveVideoOverlay";
 import type {
   AiEditPlan,
+  AttentionAccent,
+  AttentionWordCue,
   HookAnalysisResult,
   KeywordPopupRequest,
   MediaPopupAsset,
   MediaPopupKind,
   SubtitleSegment,
+  SubtitleStyle,
 } from "../../src/types/aiEdit";
+import { buildAttentionWordsFromSubtitles } from "../../src/lib/geminiEditor";
 import type { CutRegion } from "../../src/types/video";
 import {
   extractAudioWavChunksForAi,
@@ -182,6 +186,10 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   const [autoGenerateKeywordImages, setAutoGenerateKeywordImages] = useState<boolean>(true);
   const [enableAutoZoom, setEnableAutoZoom] = useState<boolean>(true);
   const [enableRetentionHooks, setEnableRetentionHooks] = useState<boolean>(true);
+  const [subtitleStyle, setSubtitleStyle] = useState<SubtitleStyle>("attention");
+  const [attentionAccent, setAttentionAccent] = useState<AttentionAccent>("yellow");
+  const [attentionWordsEnabled, setAttentionWordsEnabled] = useState<boolean>(true);
+  const [customAttentionWordInput, setCustomAttentionWordInput] = useState<string>("");
   const [aiVisualNotice, setAiVisualNotice] = useState<string | null>(null);
   const [isDraggingMedia, setIsDraggingMedia] = useState<boolean>(false);
   const mediaInputRef = useRef<HTMLInputElement>(null);
@@ -298,6 +306,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       setAutoGenerateKeywordImages(project.autoGenerateKeywordImages ?? true);
       setEnableAutoZoom(project.enableAutoZoom ?? true);
       setEnableRetentionHooks(project.enableRetentionHooks ?? true);
+      setSubtitleStyle(project.subtitleStyle || project.aiPlan?.subtitleStyle || "attention");
+      setAttentionAccent(project.attentionAccent || project.aiPlan?.attentionAccent || "yellow");
+      setAttentionWordsEnabled(project.attentionWordsEnabled ?? project.aiPlan?.attentionWordsEnabled ?? true);
       setAiPlan(project.aiPlan || null);
       setModelUsed(project.modelUsed || "");
       setAiError(null);
@@ -369,6 +380,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       autoGenerateKeywordImages,
       enableAutoZoom,
       enableRetentionHooks,
+      subtitleStyle,
+      attentionAccent,
+      attentionWordsEnabled,
       aiPlan,
       modelUsed,
     };
@@ -401,6 +415,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     autoGenerateKeywordImages,
     enableAutoZoom,
     enableRetentionHooks,
+    subtitleStyle,
+    attentionAccent,
+    attentionWordsEnabled,
     aiPlan,
     modelUsed,
   ]);
@@ -1656,6 +1673,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
           trimSilenceAndFillers: trimSilenceAndFillers && enabledCuts.length > 0,
           enableAutoZoom,
           enableRetentionHooks,
+          subtitleStyle,
+          attentionAccent,
+          attentionWordsEnabled,
         }),
       });
 
@@ -1684,6 +1704,9 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         ...attachS3Keys(rawPlan),
         subtitlesEnabled:
           includeSubtitles && (rawPlan.subtitles?.length || 0) > 0,
+        subtitleStyle,
+        attentionAccent,
+        attentionWordsEnabled,
       };
 
       setAiPlan(finalPlan);
@@ -2292,6 +2315,235 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                     </div>
                   </div>
                 )}
+
+                {/* Huge Attention Captions & Big Word Popups (Live Editor) */}
+                <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-3 text-xs space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-bold text-yellow-200">
+                      🔥 Huge Attention Captions
+                    </p>
+                    <label className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={aiPlan.attentionWordsEnabled !== false}
+                        onChange={() => {
+                          const next = aiPlan.attentionWordsEnabled === false;
+                          setAttentionWordsEnabled(next);
+                          setAiPlan({ ...aiPlan, attentionWordsEnabled: next });
+                        }}
+                        className="accent-yellow-400"
+                      />
+                      <span>Big Word Pops</span>
+                    </label>
+                  </div>
+
+                  {/* Caption Style Switcher */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSubtitleStyle("attention");
+                        setAiPlan({ ...aiPlan, subtitleStyle: "attention", subtitlesEnabled: true });
+                      }}
+                      className={`rounded-lg px-2 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                        (aiPlan.subtitleStyle || subtitleStyle) === "attention"
+                          ? "bg-yellow-400 text-slate-950"
+                          : "border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white"
+                      }`}
+                    >
+                      🔥 Bold Highlight
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSubtitleStyle("standard");
+                        setAiPlan({ ...aiPlan, subtitleStyle: "standard" });
+                      }}
+                      className={`rounded-lg px-2 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                        (aiPlan.subtitleStyle || subtitleStyle) === "standard"
+                          ? "bg-blue-600 text-white"
+                          : "border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white"
+                      }`}
+                    >
+                      💬 Standard Pill
+                    </button>
+                  </div>
+
+                  {/* Accent Color Swatches */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-slate-400">Highlight Color</span>
+                    <div className="flex items-center gap-1.5">
+                      {(
+                        [
+                          { id: "yellow", hex: "#facc15", label: "Yellow" },
+                          { id: "cyan", hex: "#22d3ee", label: "Cyan" },
+                          { id: "green", hex: "#4ade80", label: "Green" },
+                          { id: "rose", hex: "#fb7185", label: "Rose" },
+                        ] as const
+                      ).map((swatch) => {
+                        const active = (aiPlan.attentionAccent || attentionAccent) === swatch.id;
+                        return (
+                          <button
+                            key={swatch.id}
+                            type="button"
+                            title={swatch.label}
+                            onClick={() => {
+                              setAttentionAccent(swatch.id);
+                              setAiPlan({ ...aiPlan, attentionAccent: swatch.id });
+                            }}
+                            style={{ backgroundColor: swatch.hex }}
+                            className={`h-4 w-4 rounded-full cursor-pointer transition-transform ${
+                              active ? "scale-125 ring-2 ring-white" : "opacity-75 hover:opacity-100"
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Giant Word Popups List & Quick Add */}
+                  <div className="space-y-1.5 pt-1 border-t border-yellow-500/20">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold text-slate-300">
+                        💥 Big Word Popups ({aiPlan.attentionWords?.length || 0})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const generated = buildAttentionWordsFromSubtitles(
+                            aiPlan.subtitles || transcript,
+                            selectedKeywords,
+                            aiPlan.videoDurationSeconds || videoDurationSeconds,
+                            aiPlan.attentionAccent || attentionAccent
+                          );
+                          setAttentionWordsEnabled(true);
+                          setAiPlan({
+                            ...aiPlan,
+                            attentionWordsEnabled: true,
+                            attentionWords: generated,
+                          });
+                        }}
+                        className="rounded-md border border-yellow-400/40 bg-yellow-400/15 px-2 py-0.5 text-[10px] font-bold text-yellow-200 hover:bg-yellow-400/25 cursor-pointer"
+                      >
+                        ⚡ Auto-Pick Words
+                      </button>
+                    </div>
+
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={customAttentionWordInput}
+                        onChange={(e) => setCustomAttentionWordInput(e.target.value)}
+                        placeholder='Add word (e.g. "STOP!" or "99.9%")'
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && customAttentionWordInput.trim()) {
+                            e.preventDefault();
+                            const text = customAttentionWordInput.trim().toUpperCase().slice(0, 28);
+                            const currentFrame = playerRef.current?.getCurrentFrame() ?? 0;
+                            const atSec = Math.max(
+                              0.5,
+                              Math.min(
+                                Math.max(0.5, (aiPlan.videoDurationSeconds || videoDurationSeconds) - 1),
+                                Number((currentFrame / 30).toFixed(1))
+                              )
+                            );
+                            const newCue: AttentionWordCue = {
+                              id: `attn-user-${Date.now()}`,
+                              text,
+                              atSeconds: atSec,
+                              durationSeconds: 1.2,
+                              position: "center",
+                            };
+                            setAttentionWordsEnabled(true);
+                            setAiPlan({
+                              ...aiPlan,
+                              attentionWordsEnabled: true,
+                              attentionWords: [...(aiPlan.attentionWords || []), newCue].sort(
+                                (a, b) => a.atSeconds - b.atSeconds
+                              ),
+                            });
+                            setCustomAttentionWordInput("");
+                          }
+                        }}
+                        className="flex-1 rounded-lg border border-slate-700 bg-slate-950/80 px-2.5 py-1 text-[11px] text-white placeholder:text-slate-500 outline-none focus:border-yellow-400"
+                      />
+                      <button
+                        type="button"
+                        disabled={!customAttentionWordInput.trim()}
+                        onClick={() => {
+                          const text = customAttentionWordInput.trim().toUpperCase().slice(0, 28);
+                          if (!text) return;
+                          const currentFrame = playerRef.current?.getCurrentFrame() ?? 0;
+                          const atSec = Math.max(
+                            0.5,
+                            Math.min(
+                              Math.max(0.5, (aiPlan.videoDurationSeconds || videoDurationSeconds) - 1),
+                              Number((currentFrame / 30).toFixed(1))
+                            )
+                          );
+                          const newCue: AttentionWordCue = {
+                            id: `attn-user-${Date.now()}`,
+                            text,
+                            atSeconds: atSec,
+                            durationSeconds: 1.2,
+                            position: "center",
+                          };
+                          setAttentionWordsEnabled(true);
+                          setAiPlan({
+                            ...aiPlan,
+                            attentionWordsEnabled: true,
+                            attentionWords: [...(aiPlan.attentionWords || []), newCue].sort(
+                              (a, b) => a.atSeconds - b.atSeconds
+                            ),
+                          });
+                          setCustomAttentionWordInput("");
+                        }}
+                        className="rounded-lg bg-yellow-400 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-40 cursor-pointer"
+                      >
+                        + Add
+                      </button>
+                    </div>
+
+                    {(aiPlan.attentionWords?.length || 0) > 0 && (
+                      <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pt-1">
+                        {(aiPlan.attentionWords || []).map((cue) => (
+                          <div
+                            key={cue.id}
+                            className="inline-flex items-center gap-1 rounded-full border border-yellow-400/35 bg-slate-950/80 px-2 py-0.5 text-[10px] font-bold text-yellow-200"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (playerRef.current) {
+                                  playerRef.current.seekTo(Math.max(0, Math.round(cue.atSeconds * 30)));
+                                }
+                              }}
+                              className="hover:underline cursor-pointer"
+                              title={`Jump to ${formatClock(cue.atSeconds)}`}
+                            >
+                              {cue.text} <span className="text-slate-400 font-normal">{formatClock(cue.atSeconds)}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAiPlan({
+                                  ...aiPlan,
+                                  attentionWords: (aiPlan.attentionWords || []).filter(
+                                    (w) => w.id !== cue.id
+                                  ),
+                                })
+                              }
+                              className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                              title="Remove word popup"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -2616,6 +2868,70 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                 ℹ️ {transcriptNotice}
               </div>
             )}
+
+            {/* Caption Style Picker (Huge Attention Captions vs Standard) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-yellow-500/30 bg-yellow-500/5 px-4 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold text-yellow-200">🔥 Caption Style:</span>
+                <button
+                  type="button"
+                  onClick={() => setSubtitleStyle("attention")}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                    subtitleStyle === "attention"
+                      ? "bg-yellow-400 text-slate-950"
+                      : "border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white"
+                  }`}
+                >
+                  🔥 Huge Attention Highlight
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubtitleStyle("standard")}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                    subtitleStyle === "standard"
+                      ? "bg-blue-600 text-white"
+                      : "border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white"
+                  }`}
+                >
+                  💬 Standard Pill
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={attentionWordsEnabled}
+                    onChange={(e) => setAttentionWordsEnabled(e.target.checked)}
+                    className="accent-yellow-400"
+                  />
+                  <span>💥 Big Word Pops</span>
+                </label>
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { id: "yellow", hex: "#facc15", label: "Yellow" },
+                      { id: "cyan", hex: "#22d3ee", label: "Cyan" },
+                      { id: "green", hex: "#4ade80", label: "Green" },
+                      { id: "rose", hex: "#fb7185", label: "Rose" },
+                    ] as const
+                  ).map((swatch) => (
+                    <button
+                      key={swatch.id}
+                      type="button"
+                      title={`Highlight color: ${swatch.label}`}
+                      onClick={() => setAttentionAccent(swatch.id)}
+                      style={{ backgroundColor: swatch.hex }}
+                      className={`h-4 w-4 rounded-full cursor-pointer transition-transform ${
+                        attentionAccent === swatch.id
+                          ? "scale-125 ring-2 ring-white"
+                          : "opacity-75 hover:opacity-100"
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
 
             {videoTopic.trim() && (
               <div className="rounded-xl border border-emerald-500/25 bg-emerald-950/20 px-3.5 py-2.5 text-xs text-emerald-200">

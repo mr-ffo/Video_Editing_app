@@ -79,6 +79,15 @@ export async function POST(request: Request) {
       trimSilenceAndFillers: Boolean(body.trimSilenceAndFillers),
       enableAutoZoom: body.enableAutoZoom !== false,
       enableRetentionHooks: body.enableRetentionHooks !== false,
+      subtitleStyle:
+        body.subtitleStyle === "attention" ? "attention" : "standard",
+      attentionAccent:
+        body.attentionAccent === "cyan" ||
+        body.attentionAccent === "green" ||
+        body.attentionAccent === "rose"
+          ? body.attentionAccent
+          : "yellow",
+      attentionWordsEnabled: body.attentionWordsEnabled !== false,
       additionalPopupNotes:
         typeof body.additionalPopupNotes === "string"
           ? body.additionalPopupNotes.trim()

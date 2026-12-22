@@ -8,6 +8,7 @@ import { RetentionHookOverlay } from "../components/video/RetentionHookOverlay";
 import { SmartVideo } from "../components/video/SmartVideo";
 import { SmartZoomLayer } from "../components/video/SmartZoomLayer";
 import { SplitScreenContainer } from "../components/video/SplitScreenContainer";
+import { AttentionWordOverlay } from "../components/video/AttentionWordOverlay";
 import { SubtitleOverlay } from "../components/video/SubtitleOverlay";
 import { getTimelineForDuration, type VideoDurationMinutes } from "../data/timelinePresets";
 import { ArchitectureScene } from "../scenes/ArchitectureScene";
@@ -182,11 +183,21 @@ export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
         {/* AI Keyword Callouts */}
         <KeywordOverlay cues={aiEditPlan.keywordCues || []} />
 
-        {/* Burned-In Subtitles */}
+        {/* Burned-In Subtitles (Standard or Huge Attention Word-Highlight) */}
         <SubtitleOverlay
           subtitles={aiEditPlan.subtitles}
           enabled={aiEditPlan.subtitlesEnabled !== false}
           aspectRatio={resolvedRatio}
+          styleMode={aiEditPlan.subtitleStyle || "standard"}
+          accent={aiEditPlan.attentionAccent || "yellow"}
+        />
+
+        {/* Giant Slam-In Attention Word Popups */}
+        <AttentionWordOverlay
+          cues={aiEditPlan.attentionWords}
+          enabled={aiEditPlan.attentionWordsEnabled !== false}
+          aspectRatio={resolvedRatio}
+          defaultAccent={aiEditPlan.attentionAccent || "yellow"}
         />
 
         {/* Intro Title Card (translucent scrim keeps video visible underneath) */}
