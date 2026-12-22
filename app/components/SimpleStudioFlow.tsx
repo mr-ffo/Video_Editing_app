@@ -27,10 +27,12 @@ import {
   createGuidedProject,
   findReusableVisualForKeyword,
   loadGuidedProjectsFromStorage,
+  loadSavedAiVisuals,
   saveAiVisualToCache,
   saveGuidedProjectsToStorage,
   upsertGuidedProject,
   type GuidedProject,
+  type SavedAiVisualEntry,
 } from "../../src/lib/guidedProjectStorage";
 import type { StudioConfig } from "./SidebarControls";
 
@@ -112,6 +114,8 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   );
   const [hasHydratedProjects, setHasHydratedProjects] = useState<boolean>(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [libraryItems, setLibraryItems] = useState<SavedAiVisualEntry[]>([]);
+  const [isLibraryOpen, setIsLibraryOpen] = useState<boolean>(false);
 
   const projectsRef = useRef<GuidedProject[]>([]);
   const activeProjectIdRef = useRef<string>("");
@@ -449,13 +453,25 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   };
 
   const handleDeleteActiveProject = () => {
-    if (projectsRef.current.length <= 1) return;
     const currentName = projectName || "this project";
     if (!window.confirm(`Delete "${currentName}"? This cannot be undone.`)) return;
 
     const remaining = projectsRef.current.filter(
       (p) => p.id !== activeProjectIdRef.current
     );
+
+    if (remaining.length === 0) {
+      const fresh = createGuidedProject("My First Video", {
+        speakerName,
+        speakerRole,
+      });
+      projectsRef.current = [fresh];
+      setProjects([fresh]);
+      saveGuidedProjectsToStorage([fresh], fresh.id);
+      applyProjectToState(fresh, { name: speakerName, role: speakerRole });
+      return;
+    }
+
     const nextActive = remaining[0];
     projectsRef.current = remaining;
     setProjects(remaining);
@@ -463,6 +479,263 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       saveGuidedProjectsToStorage(remaining, nextActive.id);
       applyProjectToState(nextActive);
     }
+  };
+
+  const refreshLibraryItems = useCallback(async () => {
+    const localEntries = loadSavedAiVisuals();
+    let remoteEntries: SavedAiVisualEntry[] = [];
+    try {
+      const res = await fetch("/api/media-library");
+      if (res.ok) {
+        const data = (await res.json()) as {
+          items?: Array<{
+            id: string;
+            keywordKey: string;
+            displayLabel: string;
+            promptText: string;
+            fileName: string;
+            kind: MediaPopupKind;
+            src: string;
+            s3Key?: string;
+            updatedAt: string;
+          }>;
+        };
+        if (Array.isArray(data.items)) {
+          remoteEntries = data.items;
+        }
+      }
+    } catch {
+      // fall back to localStorage entries cleanly
+    }
+
+    const mergedMap = new Map<string, SavedAiVisualEntry>();
+    [...remoteEntries, ...localEntries].forEach((entry) => {
+      const key = entry.keywordKey || entry.id;
+      if (!mergedMap.has(key)) {
+        mergedMap.set(key, entry);
+      }
+    });
+    setLibraryItems(Array.from(mergedMap.values()));
+  }, []);
+
+  useEffect(() => {
+    void refreshLibraryItems();
+  }, [refreshLibraryItems]);
+
+  const syncAssetToMediaLibrary = async (
+    asset: MediaPopupAsset,
+    label?: string
+  ) => {
+    try {
+      await fetch("/api/media-library", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: asset.id,
+          displayLabel: label || asset.sourceKeyword || asset.userNote || asset.fileName,
+          promptText: asset.userNote || label || asset.fileName,
+          fileName: asset.fileName,
+          kind: asset.kind,
+          mediaPreference: asset.aiGenerated ? "animated" : asset.kind,
+          src: asset.src.startsWith("blob:") ? "" : asset.src,
+          s3Key: asset.s3Key,
+        }),
+      });
+    } catch {
+      // local cache still persists offline
+    } finally {
+      void refreshLibraryItems();
+    }
+  };
+
+  const handleAttachLibraryItem = async (entry: SavedAiVisualEntry) => {
+    let resolvedSrc = entry.src;
+    if (!resolvedSrc && entry.s3Key) {
+      try {
+        const urls = await refreshS3MediaUrls([entry.s3Key]);
+        if (urls[entry.s3Key]) {
+          resolvedSrc = urls[entry.s3Key];
+        }
+      } catch {
+        // hydrated on export
+      }
+    }
+
+    const newAsset: MediaPopupAsset = {
+      id: entry.id.startsWith("reused-") ? entry.id : `reused-${entry.id}`,
+      kind: entry.kind,
+      src: resolvedSrc,
+      s3Key: entry.s3Key,
+      fileName: entry.fileName,
+      userNote: entry.promptText || entry.displayLabel,
+      sourceKeyword: entry.displayLabel,
+      aiGenerated: true,
+    };
+
+    setMediaAssets((prev) =>
+      prev.some((a) => a.id === newAsset.id) ? prev : [...prev, newAsset]
+    );
+    setAiVisualNotice(`Added "${entry.displayLabel}" from your AI Media Library.`);
+    setIsLibraryOpen(false);
+  };
+
+  const handleDeleteLibraryItem = async (entry: SavedAiVisualEntry) => {
+    if (!window.confirm(`Remove "${entry.displayLabel}" from your AI Media Library?`)) {
+      return;
+    }
+    try {
+      await fetch(`/api/media-library?id=${encodeURIComponent(entry.id)}`, {
+        method: "DELETE",
+      });
+    } catch {
+      // ignore network error
+    }
+    try {
+      const remaining = loadSavedAiVisuals().filter((i) => i.id !== entry.id);
+      localStorage.setItem("syntax_ops_saved_ai_visuals_v1", JSON.stringify(remaining));
+    } catch {
+      // ignore
+    }
+    setLibraryItems((prev) => prev.filter((i) => i.id !== entry.id));
+  };
+
+  const renderProjectsAndLibraryBar = () => (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/75 px-4 py-3 backdrop-blur-xl shadow-lg">
+      <div className="flex items-center gap-2.5 flex-1 min-w-[230px]">
+        <span className="text-xs font-bold text-slate-300 shrink-0">📁 Project:</span>
+        <select
+          value={activeProjectId}
+          onChange={(e) => handleSelectProject(e.target.value)}
+          aria-label="Select saved project"
+          className="flex-1 max-w-xs rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white focus:border-blue-500 focus:outline-none cursor-pointer"
+        >
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} ({p.videoS3Key ? "☁️ Saved" : p.hasCustomVideo ? "Draft" : "Empty"})
+            </option>
+          ))}
+        </select>
+        <span className="text-[11px] font-medium text-emerald-400 shrink-0">
+          {saveStatus === "saving"
+            ? "Saving..."
+            : saveStatus === "saved"
+            ? "✓ Auto-saved"
+            : ""}
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            void refreshLibraryItems();
+            setIsLibraryOpen(true);
+          }}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/40 bg-indigo-600/20 px-3 py-1.5 text-xs font-bold text-indigo-200 hover:bg-indigo-600/35 transition-colors cursor-pointer"
+        >
+          <span>📚 AI Library ({libraryItems.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={handleCreateNewProject}
+          className="inline-flex items-center gap-1 rounded-xl border border-blue-500/40 bg-blue-600/25 px-3 py-1.5 text-xs font-bold text-blue-100 hover:bg-blue-600/40 transition-colors cursor-pointer"
+        >
+          + New Project
+        </button>
+        <button
+          type="button"
+          onClick={handleDeleteActiveProject}
+          className="inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/25 transition-colors cursor-pointer"
+          title="Delete this project"
+        >
+          🗑️ Delete
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderLibraryModal = () => {
+    if (!isLibraryOpen) return null;
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+        <div className="w-full max-w-3xl max-h-[82vh] flex flex-col rounded-3xl border border-slate-700/80 bg-[#0d1322] shadow-2xl overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+            <div>
+              <h3 className="text-sm font-bold text-white">
+                📚 AI Media Knowledge Base ({libraryItems.length})
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                All created animations, pictures, and videos are saved in <code className="text-blue-300">data/ai-media-library.json</code> and reused automatically to save tokens.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsLibraryOpen(false)}
+              className="rounded-xl border border-slate-700 px-3 py-1 text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-5">
+            {libraryItems.length === 0 ? (
+              <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-8 text-center text-xs text-slate-400">
+                No saved AI visuals yet. When Gemini creates an image or animation for any keyword or sentence, it saves here automatically so it won&apos;t spend tokens recreating it.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {libraryItems.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-950/80 p-3"
+                  >
+                    <div className="h-14 w-20 rounded-xl overflow-hidden bg-slate-900 border border-slate-700 shrink-0 flex items-center justify-center">
+                      {entry.src ? (
+                        entry.kind === "video" ? (
+                          <video src={entry.src} muted className="h-full w-full object-cover" />
+                        ) : (
+                          <img
+                            src={entry.src}
+                            alt={entry.displayLabel}
+                            className="h-full w-full object-cover"
+                          />
+                        )
+                      ) : (
+                        <span className="text-[10px] text-slate-400">☁️ S3</span>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <p className="text-xs font-bold text-white truncate" title={entry.displayLabel}>
+                        {entry.displayLabel}
+                      </p>
+                      <p className="text-[10px] text-slate-400 truncate">
+                        {entry.fileName} • {entry.s3Key ? "☁️ Cloud" : "Inline SVG"}
+                      </p>
+                      <div className="flex items-center gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleAttachLibraryItem(entry)}
+                          className="rounded-lg bg-blue-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-blue-500 cursor-pointer"
+                        >
+                          + Use in Project
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteLibraryItem(entry)}
+                          className="rounded-lg border border-slate-700 px-2 py-1 text-[10px] text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
   };
 
   const saveCreatorProfile = (name: string, role: string) => {
@@ -1137,6 +1410,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         prompt: promptText,
+        sourceKeyword: sourceKeyword || undefined,
         aspectRatio,
         videoTopic: videoTopic.trim() || undefined,
       }),
@@ -1169,6 +1443,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     }
 
     saveAiVisualToCache(asset, sourceKeyword || promptText);
+    void syncAssetToMediaLibrary(asset, sourceKeyword || promptText);
     return asset;
   };
 
@@ -1557,6 +1832,8 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
     return (
       <div className="mx-auto w-full max-w-6xl space-y-5">
+        {renderProjectsAndLibraryBar()}
+        {renderLibraryModal()}
         {/* Top Review Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 px-5 py-3.5 backdrop-blur-xl">
           <div className="flex items-center gap-3">
@@ -2114,51 +2391,8 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
 
   return (
     <div className="mx-auto w-full max-w-4xl py-4 space-y-6">
-      {/* Saved Projects Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/70 px-4 py-2.5 backdrop-blur-xl">
-        <div className="flex items-center gap-2.5 flex-1 min-w-[220px]">
-          <span className="text-xs font-bold text-slate-400 shrink-0">📁 Project:</span>
-          <select
-            value={activeProjectId}
-            onChange={(e) => handleSelectProject(e.target.value)}
-            aria-label="Select saved project"
-            className="flex-1 max-w-xs rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white focus:border-blue-500 focus:outline-none cursor-pointer"
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.videoS3Key ? "☁️ Saved" : p.hasCustomVideo ? "Draft" : "Empty"})
-              </option>
-            ))}
-          </select>
-          <span className="text-[11px] font-medium text-emerald-400 shrink-0">
-            {saveStatus === "saving"
-              ? "Saving..."
-              : saveStatus === "saved"
-              ? "✓ Auto-saved"
-              : ""}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleCreateNewProject}
-            className="rounded-xl border border-blue-500/40 bg-blue-600/20 px-3 py-1.5 text-xs font-bold text-blue-200 hover:bg-blue-600/30 transition-colors cursor-pointer"
-          >
-            + New Project
-          </button>
-          {projects.length > 1 && (
-            <button
-              type="button"
-              onClick={handleDeleteActiveProject}
-              className="rounded-xl border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 text-xs text-slate-300 hover:border-rose-500/50 hover:text-rose-300 transition-colors cursor-pointer"
-              title="Delete this project"
-            >
-              🗑️
-            </button>
-          )}
-        </div>
-      </div>
+      {renderProjectsAndLibraryBar()}
+      {renderLibraryModal()}
 
       {/* Intro Heading */}
       <div className="text-center space-y-1.5">
