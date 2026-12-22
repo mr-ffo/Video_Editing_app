@@ -1,0 +1,89 @@
+name: Render Video (Cloud MP4)
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: Unique render job ID
+        required: true
+        type: string
+      props_s3_key:
+        description: S3 key of the render props JSON file
+        required: true
+        type: string
+      composition_id:
+        description: Remotion composition ID
+        required: false
+        default: VideoOverlay
+        type: string
+      output_file_name:
+        description: Output MP4 file name
+        required: false
+        default: syntax-ops-final.mp4
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      REMOTION_AWS_ACCESS_KEY_ID: ${{ secrets.REMOTION_AWS_ACCESS_KEY_ID }}
+      REMOTION_AWS_SECRET_ACCESS_KEY: ${{ secrets.REMOTION_AWS_SECRET_ACCESS_KEY }}
+      REMOTION_AWS_REGION: ${{ secrets.REMOTION_AWS_REGION || 'af-south-1' }}
+      REMOTION_BUCKET_NAME: ${{ secrets.REMOTION_BUCKET_NAME }}
+      JOB_ID: ${{ inputs.job_id }}
+      PROPS_S3_KEY: ${{ inputs.props_s3_key }}
+      COMPOSITION_ID: ${{ inputs.composition_id }}
+      OUTPUT_FILE_NAME: ${{ inputs.output_file_name }}
+      GITHUB_RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ensure Remotion headless browser
+        run: npx remotion browser ensure
+
+      - name: Download props & refresh S3 media URLs
+        run: node scripts/github-render-job.mjs prepare
+
+      - name: Render MP4 with Remotion
+        run: |
+          mkdir -p out
+          npx remotion render src/index.ts "$COMPOSITION_ID" "out/$OUTPUT_FILE_NAME" \
+            --props=tmp-render/props.resolved.json \
+            --codec=h264 \
+            --x264-preset=veryfast \
+            --jpeg-quality=80 \
+            --concurrency=100%
+
+      - name: Upload MP4 to S3 & mark job complete
+        env:
+          LOCAL_OUTPUT_PATH: out/${{ inputs.output_file_name }}
+        run: node scripts/github-render-job.mjs complete
+
+      - name: Upload MP4 as downloadable GitHub Artifact (backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-${{ inputs.job_id }}
+          path: out/${{ inputs.output_file_name }}
+          retention-days: 14
+
+      - name: Mark job failed on error
+        if: failure()
+        env:
+          ERROR_MESSAGE: "GitHub Actions render failed. Open the workflow run logs for details."
+        run: node scripts/github-render-job.mjs fail

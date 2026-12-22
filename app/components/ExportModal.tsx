@@ -42,6 +42,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [progressPercent, setProgressPercent] = useState<number>(0);
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
+  const [actionsUrl, setActionsUrl] = useState<string | null>(null);
+  const [renderEngine, setRenderEngine] = useState<"github" | "lambda">("github");
   const [copiedPublicUrl, setCopiedPublicUrl] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [overrideFile, setOverrideFile] = useState<File | null>(null);
@@ -66,7 +68,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   if (!isOpen) return null;
 
-  const startRender = async (explicitFile?: File) => {
+  const startRender = async (explicitFile?: File, engineOverride?: "github" | "lambda") => {
+    const engine = engineOverride || renderEngine;
     try {
       if (pollIntervalRef.current) {
         clearInterval(pollIntervalRef.current);
@@ -77,8 +80,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       setStatusMessage("Preparing video assets and render payload...");
       setProgressPercent(5);
       setErrorMessage(null);
+      setActionsUrl(null);
 
       let finalVideoUrl = config.videoUrl;
+      let finalVideoS3Key = config.videoS3Key || "";
       const fileToUpload = explicitFile || overrideFile || localVideoFile;
 
       // 1. Reuse saved S3 key first; otherwise await in-flight upload or upload raw File directly
@@ -103,6 +108,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             }
           );
           onVideoUploadedS3Key?.(uploaded);
+          finalVideoS3Key = uploaded.fileKey;
           finalVideoUrl = uploaded.readUrl;
         } else {
           finalVideoUrl = "";
@@ -114,6 +120,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         try {
           const uploaded = await pendingVideoUpload;
           onVideoUploadedS3Key?.(uploaded);
+          finalVideoS3Key = uploaded.fileKey;
           finalVideoUrl = uploaded.readUrl;
           setProgressPercent(24);
         } catch {
@@ -144,6 +151,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             }
           );
           onVideoUploadedS3Key?.(uploaded);
+          finalVideoS3Key = uploaded.fileKey;
           finalVideoUrl = uploaded.readUrl;
           setProgressPercent(24);
         } else if (finalVideoUrl.startsWith("blob:")) {
@@ -257,6 +265,82 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             playbackRate: config.playbackRate,
           };
 
+      if (engine === "github") {
+        setStatusMessage("Starting free cloud render on GitHub Actions...");
+        const ghRes = await fetch("/api/render-github", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            compositionId: targetCompositionId,
+            durationMinutes: targetDurationMinutes,
+            inputProps,
+            videoS3Key: finalVideoS3Key,
+          }),
+        });
+        const ghData = await parseSafeJson(ghRes);
+        if (!ghRes.ok) {
+          throw new Error(ghData.error || "Failed to start GitHub Actions render.");
+        }
+
+        const { jobId, actionsUrl: initialActionsUrl } = ghData;
+        if (initialActionsUrl) setActionsUrl(String(initialActionsUrl));
+        setStatusMessage("Queued on GitHub Actions (up to 60 min timeout)...");
+        setProgressPercent(40);
+
+        let consecutiveGhErrors = 0;
+        pollIntervalRef.current = setInterval(async () => {
+          try {
+            const stRes = await fetch(
+              `/api/render-github/status?jobId=${encodeURIComponent(String(jobId))}`
+            );
+            const stData = await parseSafeJson(stRes);
+            if (!stRes.ok) {
+              consecutiveGhErrors++;
+              if (consecutiveGhErrors >= 8) {
+                if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+                setState("error");
+                setErrorMessage(stData.error || "Lost connection to GitHub render status.");
+              }
+              return;
+            }
+            consecutiveGhErrors = 0;
+            if (stData.actionsUrl) setActionsUrl(String(stData.actionsUrl));
+
+            if (stData.status === "error") {
+              if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+              setState("error");
+              setErrorMessage(stData.error || "GitHub Actions render failed.");
+              return;
+            }
+
+            if (typeof stData.progress === "number") {
+              const mapped = Math.max(40, Math.min(98, Math.round(35 + stData.progress * 0.63)));
+              setProgressPercent(mapped);
+            }
+            if (stData.message) {
+              setStatusMessage(String(stData.message));
+            }
+
+            if (stData.status === "done") {
+              if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+              setProgressPercent(100);
+              setOutputUrl(stData.outputUrl || stData.downloadUrl || null);
+              setDownloadUrl(stData.downloadUrl || stData.outputUrl || null);
+              setState("completed");
+              setStatusMessage("Render complete on GitHub Actions! MP4 ready to download.");
+            }
+          } catch {
+            consecutiveGhErrors++;
+            if (consecutiveGhErrors >= 8) {
+              if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+              setState("error");
+              setErrorMessage("Lost connection while polling GitHub Actions status.");
+            }
+          }
+        }, 5000);
+        return;
+      }
+
       let renderRes: Response;
       try {
         renderRes = await fetch("/api/render", {
@@ -361,8 +445,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               🚀
             </span>
             <div>
-              <h3 className="text-base font-bold text-white">AWS Lambda Cloud Render</h3>
-              <p className="text-xs text-slate-400">High-speed parallel video rendering</p>
+              <h3 className="text-base font-bold text-white">Cloud Video Export</h3>
+              <p className="text-xs text-slate-400">Free GitHub Actions (60m) or AWS Lambda</p>
             </div>
           </div>
           <button
@@ -378,6 +462,38 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         <div className="my-6 flex flex-col gap-4">
           {state === "idle" && (
             <div className="flex flex-col gap-3 text-xs text-slate-300">
+              {/* Engine Selector */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRenderEngine("github")}
+                  className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                    renderEngine === "github"
+                      ? "border-emerald-500/70 bg-emerald-500/10 text-white"
+                      : "border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <p className="font-bold text-[12px]">☁️ GitHub Actions</p>
+                  <p className="text-[10px] opacity-80 mt-0.5">
+                    FREE • 60 min timeout • Best for long videos
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRenderEngine("lambda")}
+                  className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                    renderEngine === "lambda"
+                      ? "border-blue-500/70 bg-blue-500/10 text-white"
+                      : "border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <p className="font-bold text-[12px]">🚀 AWS Lambda</p>
+                  <p className="text-[10px] opacity-80 mt-0.5">
+                    Fast for short clips • 10-worker AWS limit
+                  </p>
+                </button>
+              </div>
+
               <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
                 <p className="font-semibold text-white mb-1">Render Summary</p>
                 <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-400">
@@ -404,7 +520,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 </div>
               </div>
               <p className="text-slate-400">
-                Rendering runs across multiple AWS Lambdas in parallel (~30–45 seconds), keeping your local machine cool and fast.
+                {renderEngine === "github"
+                  ? "Runs on a free GitHub cloud runner (no work on your computer, no AWS concurrency limits). Your MP4 downloads directly here AND is saved as a GitHub Artifact for 14 days."
+                  : "Rendering runs across AWS Lambdas in parallel (best for short videos under ~2 minutes on free AWS accounts)."}
               </p>
             </div>
           )}
@@ -421,9 +539,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
-              <p className="text-[11px] text-slate-500 italic">
-                Please keep this tab open while rendering.
-              </p>
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span className="italic">Please keep this tab open while rendering.</span>
+                {actionsUrl && (
+                  <a
+                    href={actionsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-emerald-400 hover:underline font-semibold"
+                  >
+                    Open GitHub Run ↗
+                  </a>
+                )}
+              </div>
             </div>
           )}
 
@@ -434,7 +562,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </div>
               <h4 className="text-base font-bold text-white">Your Video is Ready!</h4>
               <p className="text-xs text-slate-400 max-w-sm">
-                Successfully rendered 1080p MP4 via AWS Lambda. Anyone with the public link can watch or download it.
+                Successfully rendered 1080p MP4 in the cloud. Download it directly below or open the backup link.
               </p>
               <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
                 <a
@@ -455,8 +583,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   }}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition-all cursor-pointer"
                 >
-                  {copiedPublicUrl ? "✓ Public Link Copied!" : "🔗 Copy Public Link"}
+                  {copiedPublicUrl ? "✓ Link Copied!" : "🔗 Copy Link"}
                 </button>
+                {actionsUrl && (
+                  <a
+                    href={actionsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2.5 text-xs font-semibold text-emerald-300 hover:bg-slate-700 transition-all"
+                  >
+                    📦 GitHub Artifact
+                  </a>
+                )}
               </div>
               <a
                 href={outputUrl}
@@ -489,15 +627,27 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   }
                 }}
               />
-              <button
-                type="button"
-                onClick={() => retryFileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-[11px] font-bold text-white hover:bg-emerald-500 transition-colors cursor-pointer"
-              >
-                📁 Re-select Video File &amp; Retry Export
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRenderEngine("github");
+                    void startRender(undefined, "github");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-[11px] font-bold text-white hover:bg-emerald-500 transition-colors cursor-pointer"
+                >
+                  ☁️ Export via GitHub Actions (Free)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => retryFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-[11px] font-bold text-slate-200 hover:bg-slate-700 transition-colors cursor-pointer"
+                >
+                  📁 Re-select Video File
+                </button>
+              </div>
               <div className="rounded-lg border border-red-500/20 bg-slate-950/70 p-2 text-[10px] text-slate-400">
-                Ensure <code className="text-amber-400">REMOTION_AWS_ACCESS_KEY_ID</code>, <code className="text-amber-400">REMOTION_AWS_SECRET_ACCESS_KEY</code>, <code className="text-amber-400">REMOTION_FUNCTION_NAME</code>, and <code className="text-amber-400">REMOTION_SERVE_URL</code> are defined in your <code className="text-blue-400">.env</code> file.
+                For GitHub Actions, set <code className="text-emerald-400">GITHUB_TOKEN</code> in Vercel and add your AWS S3 secrets in GitHub Repo Settings → Secrets → Actions.
               </div>
             </div>
           )}
@@ -516,16 +666,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <button
               type="button"
               onClick={() => startRender()}
-              className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-blue-600/30 hover:from-blue-500 hover:to-indigo-500 transition-all"
+              className={`rounded-xl px-5 py-2 text-xs font-bold text-white shadow-lg transition-all cursor-pointer ${
+                renderEngine === "github"
+                  ? "bg-gradient-to-r from-emerald-600 to-teal-600 shadow-emerald-600/30 hover:from-emerald-500 hover:to-teal-500"
+                  : "bg-gradient-to-r from-blue-600 to-indigo-600 shadow-blue-600/30 hover:from-blue-500 hover:to-indigo-500"
+              }`}
             >
-              Start Cloud Render
+              {renderEngine === "github"
+                ? "☁️ Start Free GitHub Render"
+                : "🚀 Start Lambda Render"}
             </button>
           )}
           {state === "error" && (
             <button
               type="button"
               onClick={() => startRender()}
-              className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-500 transition-colors"
+              className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-500 transition-colors cursor-pointer"
             >
               Retry
             </button>
