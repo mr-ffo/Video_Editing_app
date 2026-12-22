@@ -95,23 +95,24 @@ export async function POST(request: Request) {
         ? `VideoOverlay-${parsedDuration}min`
         : compositionId;
 
-    // Parallelizing with framesPerLambda keeps total GB-seconds essentially the same
-    // (same AWS Free Tier usage) while preventing single-worker Lambda timeouts on long videos.
+    // Safe default concurrency (5 workers + 1 orchestrator = 6 total concurrent Lambdas)
+    // stays safely under the default AWS Lambda account limit of 10 concurrent executions.
+    // To go faster later, request a quota increase in AWS Service Quotas and set REMOTION_CONCURRENCY.
     const rawFramesPerLambda = process.env.REMOTION_FRAMES_PER_LAMBDA
       ? parseInt(process.env.REMOTION_FRAMES_PER_LAMBDA, 10)
-      : 200;
-    const framesPerLambda = Math.min(
-      Math.max(40, isNaN(rawFramesPerLambda) ? 200 : rawFramesPerLambda),
-      600
-    );
+      : NaN;
+    const explicitFramesPerLambda =
+      Number.isFinite(rawFramesPerLambda) && rawFramesPerLambda >= 40
+        ? Math.min(rawFramesPerLambda, 2000)
+        : undefined;
 
     const rawConcurrency = process.env.REMOTION_CONCURRENCY
       ? parseInt(process.env.REMOTION_CONCURRENCY, 10)
       : NaN;
-    const explicitConcurrency =
+    const concurrency =
       Number.isFinite(rawConcurrency) && rawConcurrency >= 1
         ? Math.min(rawConcurrency, 100)
-        : undefined;
+        : 5;
 
     const rawCacheBytes = process.env.REMOTION_OFFTHREAD_VIDEO_CACHE_BYTES
       ? parseInt(process.env.REMOTION_OFFTHREAD_VIDEO_CACHE_BYTES, 10)
@@ -137,7 +138,9 @@ export async function POST(request: Request) {
       x264Preset: "veryfast",
       jpegQuality: 80,
       privacy: "no-acl",
-      ...(explicitConcurrency ? { concurrency: explicitConcurrency } : { framesPerLambda }),
+      ...(explicitFramesPerLambda && !Number.isFinite(rawConcurrency)
+        ? { framesPerLambda: explicitFramesPerLambda }
+        : { concurrency }),
       offthreadVideoCacheSizeInBytes,
       offthreadVideoThreads,
       maxRetries: 2,
