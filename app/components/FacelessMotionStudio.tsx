@@ -19,7 +19,8 @@ import type {
 
 const SCENE_TYPE_LABELS: Record<FacelessSceneType, string> = {
   hook: "🪝 Hook",
-  stat: "📊 Big Stat",
+  stat: "🔢 Flip Counter Stat",
+  gauge: "🎯 Score Gauge",
   bullets: "📝 Steps / Bullets",
   flow: "🔀 Flow Diagram",
   code: "💻 Code Block",
@@ -36,6 +37,7 @@ export const FacelessMotionStudio: React.FC = () => {
   const [customStyleNotes, setCustomStyleNotes] = useState<string>("");
   const [showCustomStyle, setShowCustomStyle] = useState<boolean>(false);
   const [enableSfx, setEnableSfx] = useState<boolean>(true);
+  const [showAvatar, setShowAvatar] = useState<boolean>(true);
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +84,7 @@ export const FacelessMotionStudio: React.FC = () => {
           styleSheetId,
           customStyleNotes: customStyleNotes.trim() || undefined,
           enableSfx,
+          showAvatar,
         }),
       });
       const data = await parseSafeJson(res);
@@ -349,6 +352,20 @@ export const FacelessMotionStudio: React.FC = () => {
                 className="accent-yellow-400"
               />
               <span>🔊 Sync Sound Effects (impact, whoosh, pop)</span>
+            </label>
+
+            <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showAvatar}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setShowAvatar(next);
+                  if (plan) setPlan({ ...plan, showAvatar: next });
+                }}
+                className="accent-lime-400"
+              />
+              <span>🧑 2D Presenter Avatar (bottom-right)</span>
             </label>
 
             <button

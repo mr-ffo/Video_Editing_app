@@ -25,6 +25,7 @@ const GEMINI_MODELS = [
 const VALID_SCENE_TYPES: FacelessSceneType[] = [
   "hook",
   "stat",
+  "gauge",
   "bullets",
   "flow",
   "code",
@@ -39,7 +40,8 @@ function sanitizeFacelessPlan(
   aspectRatio: AspectRatio,
   styleSheetId: string,
   customStyleNotes?: string,
-  enableSfx: boolean = true
+  enableSfx: boolean = true,
+  showAvatar: boolean = false
 ): FacelessVideoPlan {
   const baseStyle = getStyleSheetById(styleSheetId);
   const styleSheet = {
@@ -62,7 +64,7 @@ function sanitizeFacelessPlan(
         ? (s.sfx as FacelessSfxKind)
         : sceneType === "hook" || sceneType === "cta"
           ? "impact"
-          : sceneType === "stat" || sceneType === "flow"
+          : sceneType === "stat" || sceneType === "flow" || sceneType === "gauge"
             ? "whoosh"
             : "pop";
       const dur = Number(s.durationSeconds);
@@ -91,6 +93,10 @@ function sanitizeFacelessPlan(
         metricLabel:
           typeof s.metricLabel === "string" && s.metricLabel.trim()
             ? s.metricLabel.trim().slice(0, 120)
+            : undefined,
+        scoreMax:
+          typeof s.scoreMax === "number" && Number.isFinite(s.scoreMax) && s.scoreMax > 0
+            ? s.scoreMax
             : undefined,
         codeLines: Array.isArray(s.codeLines)
           ? s.codeLines.map((x) => String(x)).slice(0, 7)
@@ -122,6 +128,7 @@ function sanitizeFacelessPlan(
     aspectRatio,
     totalDurationSeconds,
     styleSheet,
+    showAvatar,
     scenes: safeScenes,
   };
 }
@@ -147,6 +154,7 @@ export async function POST(request: Request) {
       styleSheetId?: unknown;
       customStyleNotes?: unknown;
       enableSfx?: unknown;
+      showAvatar?: unknown;
     };
     try {
       body = await request.json();
@@ -167,10 +175,11 @@ export async function POST(request: Request) {
     const aspectRatio: AspectRatio =
       body.aspectRatio === "16:9" || body.aspectRatio === "1:1" ? body.aspectRatio : "9:16";
     const styleSheetId =
-      typeof body.styleSheetId === "string" ? body.styleSheetId : "hormozi-bold";
+      typeof body.styleSheetId === "string" ? body.styleSheetId : "keynote-blue";
     const customStyleNotes =
       typeof body.customStyleNotes === "string" ? body.customStyleNotes.trim() : undefined;
     const enableSfx = body.enableSfx !== false;
+    const showAvatar = Boolean(body.showAvatar);
 
     const styleSheet = getStyleSheetById(styleSheetId);
     const styleGuideText = formatStyleSheetForPrompt(styleSheet, customStyleNotes);
@@ -291,7 +300,8 @@ JSON SCHEMA:
           aspectRatio,
           styleSheetId,
           customStyleNotes,
-          enableSfx
+          enableSfx,
+          showAvatar
         );
 
         return NextResponse.json({ success: true, plan, modelUsed: model });

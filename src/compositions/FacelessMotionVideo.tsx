@@ -9,6 +9,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { FacelessAvatarPresenter } from "../components/video/FacelessAvatarPresenter";
 import { DEFAULT_STYLE_SHEET } from "../data/styleSheetPresets";
 import type { FacelessScene, FacelessVideoPlan, VideoStyleSheet } from "../types/styleSheet";
 
@@ -20,15 +21,16 @@ const FALLBACK_PLAN: FacelessVideoPlan = {
   title: "Faceless Motion Studio",
   summary: "Describe any topic and Gemini builds a pro animated video.",
   aspectRatio: "9:16",
-  totalDurationSeconds: 15,
+  totalDurationSeconds: 18,
+  showAvatar: true,
   styleSheet: DEFAULT_STYLE_SHEET,
   scenes: [
     {
       id: "demo-1",
       sceneType: "hook",
       eyebrow: "SYNTAX OPS STUDIO",
-      headline: "Stop Editing Videos For Hours",
-      highlightWord: "Hours",
+      headline: "Stop editing videos manually",
+      highlightWord: "manually",
       subtext: "Turn any idea into crisp motion graphics in seconds.",
       durationSeconds: 3.5,
       sfx: "impact",
@@ -36,30 +38,43 @@ const FALLBACK_PLAN: FacelessVideoPlan = {
     {
       id: "demo-2",
       sceneType: "stat",
-      eyebrow: "THE DIFFERENCE",
-      headline: "Ship Content Faster",
-      metricValue: "10x",
-      metricLabel: "Faster turnaround with AI storyboards",
+      eyebrow: "COST PER VIDEO",
+      headline: "Cut Your Costs",
+      metricValue: "$0",
+      metricLabel: "Free cloud rendering via GitHub Actions",
       durationSeconds: 3.5,
       sfx: "whoosh",
     },
     {
       id: "demo-3",
-      sceneType: "bullets",
-      eyebrow: "HOW IT WORKS",
-      headline: "Three Simple Steps",
-      items: ["Pick a viral style sheet", "Describe your topic", "Export 1080p MP4 free"],
-      durationSeconds: 4.5,
-      sfx: "pop",
+      sceneType: "gauge",
+      eyebrow: "RETENTION SCORE",
+      headline: "Upgrade your content",
+      highlightWord: "content",
+      metricValue: "92",
+      scoreMax: 100,
+      metricLabel: "Hooks • SFX • Selection-Box Captions",
+      durationSeconds: 4,
+      sfx: "whoosh",
     },
     {
       id: "demo-4",
+      sceneType: "bullets",
+      eyebrow: "HOW IT WORKS",
+      headline: "Three simple steps",
+      highlightWord: "simple",
+      items: ["Pick Keynote or Neon style", "Describe your topic", "Export 1080p MP4 free"],
+      durationSeconds: 4,
+      sfx: "pop",
+    },
+    {
+      id: "demo-5",
       sceneType: "cta",
       eyebrow: "READY?",
-      headline: "Describe Your First Video",
-      highlightWord: "First",
+      headline: "Build your first video",
+      highlightWord: "first",
       subtext: "Zero camera needed. Pure motion graphics.",
-      durationSeconds: 3.5,
+      durationSeconds: 3,
       sfx: "impact",
     },
   ],
@@ -68,12 +83,75 @@ const FALLBACK_PLAN: FacelessVideoPlan = {
 function renderHighlightedHeadline(
   headline: string,
   highlightWord: string | undefined,
-  accentHex: string
+  accentHex: string,
+  primaryHex: string,
+  highlightMode: "glow" | "selection-box"
 ): React.ReactNode {
   if (!highlightWord?.trim()) return headline;
   const escaped = highlightWord.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const regex = new RegExp(`(${escaped})`, "i");
   const parts = headline.split(regex);
+
+  if (highlightMode === "selection-box") {
+    return parts.map((part, idx) =>
+      regex.test(part) ? (
+        <span
+          key={idx}
+          style={{
+            position: "relative",
+            display: "inline-block",
+            color: primaryHex,
+            fontWeight: 800,
+            padding: "2px 14px 6px",
+            margin: "0 6px",
+            border: `2.5px solid ${accentHex}`,
+            borderRadius: 4,
+            backgroundColor: `${accentHex}12`,
+            boxShadow: `0 0 24px ${accentHex}28`,
+          }}
+        >
+          {/* Top-left anchor dot */}
+          <span
+            style={{
+              position: "absolute",
+              top: -7,
+              left: -7,
+              width: 12,
+              height: 12,
+              borderRadius: 999,
+              backgroundColor: accentHex,
+              boxShadow: `0 0 10px ${accentHex}`,
+            }}
+          />
+          {/* Bottom-right anchor dot */}
+          <span
+            style={{
+              position: "absolute",
+              bottom: -7,
+              right: -7,
+              width: 12,
+              height: 12,
+              borderRadius: 999,
+              backgroundColor: accentHex,
+              boxShadow: `0 0 10px ${accentHex}`,
+            }}
+          />
+          {part}
+        </span>
+      ) : (
+        <span
+          key={idx}
+          style={{
+            color: "rgba(226, 232, 240, 0.56)",
+            fontWeight: 500,
+          }}
+        >
+          {part}
+        </span>
+      )
+    );
+  }
+
   return parts.map((part, idx) =>
     regex.test(part) ? (
       <span
@@ -91,12 +169,232 @@ function renderHighlightedHeadline(
   );
 }
 
+/** Mechanical split flip-counter digit tiles (inspired by reelsuniai_20261228_1.mp4). */
+const SplitFlipCounter: React.FC<{
+  value: string;
+  label?: string;
+  accentHex: string;
+  frame: number;
+  fps: number;
+  isPortrait: boolean;
+}> = ({ value, label, accentHex, frame, fps, isPortrait }) => {
+  const chars = value.trim().slice(0, 6).split("");
+  const tileW = isPortrait ? 132 : 122;
+  const tileH = isPortrait ? 194 : 178;
+  const fontSize = isPortrait ? 124 : 112;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 22 }}>
+      <div
+        style={{
+          padding: isPortrait ? "30px 34px 36px" : "26px 32px 32px",
+          borderRadius: 28,
+          backgroundColor: "#111520",
+          border: "1.5px solid rgba(148, 163, 184, 0.25)",
+          boxShadow: `0 28px 60px rgba(0,0,0,0.72), 0 0 40px ${accentHex}1c`,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 18,
+        }}
+      >
+        {label && (
+          <span
+            style={{
+              color: "#cbd5e1",
+              fontSize: isPortrait ? 24 : 20,
+              fontWeight: 700,
+              letterSpacing: "0.14em",
+              textTransform: "uppercase",
+              fontFamily: "Inter, system-ui, sans-serif",
+            }}
+          >
+            {label}
+          </span>
+        )}
+        <div style={{ display: "flex", gap: 14 }}>
+          {chars.map((ch, idx) => {
+            const tileSpring = spring({
+              frame: Math.max(0, frame - idx * 4),
+              fps,
+              config: { damping: 12, stiffness: 240, mass: 0.6 },
+            });
+            return (
+              <div
+                key={`${ch}-${idx}`}
+                style={{
+                  position: "relative",
+                  width: tileW,
+                  height: tileH,
+                  borderRadius: 20,
+                  backgroundColor: "#181d2a",
+                  border: "1.5px solid rgba(255,255,255,0.12)",
+                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.1), 0 12px 24px rgba(0,0,0,0.5)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize,
+                  fontWeight: 900,
+                  color: "#f8fafc",
+                  fontFamily: "Montserrat, Inter, system-ui, sans-serif",
+                  transform: `scale(${interpolate(tileSpring, [0, 1], [0.75, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })})`,
+                }}
+              >
+                {ch}
+                {/* Mechanical horizontal flip seam */}
+                <span
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    top: "50%",
+                    height: 3,
+                    backgroundColor: "#06080f",
+                    opacity: 0.85,
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Spotlight Floor Halo */}
+      <div
+        style={{
+          width: isPortrait ? 560 : 500,
+          height: 22,
+          borderRadius: 999,
+          border: `1.5px solid ${accentHex}66`,
+          boxShadow: `0 0 36px ${accentHex}55`,
+          opacity: 0.75,
+        }}
+      />
+    </div>
+  );
+};
+
+/** Animated circular score gauge (inspired by contentlab.cc_20261228_2.mp4). */
+const RadialScoreGauge: React.FC<{
+  scoreStr: string;
+  maxScore?: number;
+  label?: string;
+  accentHex: string;
+  frame: number;
+  fps: number;
+  isPortrait: boolean;
+}> = ({ scoreStr, maxScore = 100, label, accentHex, frame, fps, isPortrait }) => {
+  const numeric = Math.max(0, Math.min(maxScore, parseFloat(scoreStr.replace(/[^0-9.]/g, "")) || 0));
+  const prog = spring({
+    frame,
+    fps,
+    config: { damping: 16, stiffness: 120, mass: 0.9 },
+  });
+  const currentScore = Math.round(numeric * Math.min(1, prog));
+  const pct = maxScore > 0 ? (numeric * Math.min(1, prog)) / maxScore : 0;
+
+  const size = isPortrait ? 310 : 270;
+  const stroke = 20;
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const dashOffset = circ * (1 - pct);
+
+  return (
+    <div
+      style={{
+        padding: isPortrait ? "34px 40px" : "28px 36px",
+        borderRadius: 28,
+        backgroundColor: "#14181d",
+        border: "1.5px solid rgba(255,255,255,0.12)",
+        boxShadow: `0 24px 56px rgba(0,0,0,0.62), 0 0 36px ${accentHex}18`,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 16,
+      }}
+    >
+      <div style={{ position: "relative", width: size, height: size }}>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            stroke="rgba(255,255,255,0.08)"
+            strokeWidth={stroke}
+          />
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            stroke={accentHex}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={circ}
+            strokeDashoffset={dashOffset}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            style={{ filter: `drop-shadow(0 0 12px ${accentHex}88)` }}
+          />
+        </svg>
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <span
+            style={{
+              fontSize: isPortrait ? 92 : 80,
+              fontWeight: 900,
+              color: accentHex,
+              lineHeight: 1,
+              fontFamily: "Montserrat, Inter, system-ui, sans-serif",
+            }}
+          >
+            {currentScore}
+          </span>
+          <span
+            style={{
+              fontSize: isPortrait ? 26 : 22,
+              fontWeight: 600,
+              color: "#94a3b8",
+              marginTop: 6,
+              fontFamily: "Inter, system-ui, sans-serif",
+            }}
+          >
+            / {maxScore}
+          </span>
+        </div>
+      </div>
+      {label && (
+        <span
+          style={{
+            color: "#cbd5e1",
+            fontSize: isPortrait ? 24 : 20,
+            fontWeight: 600,
+            fontFamily: "Inter, system-ui, sans-serif",
+            textAlign: "center",
+          }}
+        >
+          {label}
+        </span>
+      )}
+    </div>
+  );
+};
+
 const MotionSceneCard: React.FC<{
   scene: FacelessScene;
   styleSheet: VideoStyleSheet;
   durationInFrames: number;
   isPortrait: boolean;
-}> = ({ scene, styleSheet, durationInFrames, isPortrait }) => {
+  showAvatar: boolean;
+}> = ({ scene, styleSheet, durationInFrames, isPortrait, showAvatar }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -115,21 +413,25 @@ const MotionSceneCard: React.FC<{
   );
 
   const opacity = Math.min(1, enter * 1.2) * exit;
-  const translateY = interpolate(enter, [0, 1], [36, 0], {
+  const translateY = interpolate(enter, [0, 1], [34, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const scale = interpolate(enter, [0, 1], [0.92, 1], {
+  const scale = interpolate(enter, [0, 1], [0.93, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
-  const accent = styleSheet.accentHex || "#facc15";
+  const accent = styleSheet.accentHex || "#3b82f6";
   const primary = styleSheet.primaryHex || "#f8fafc";
+  const highlightMode = styleSheet.highlightMode || "glow";
+  const isSelectionBox = highlightMode === "selection-box";
 
-  const headlineSize = isPortrait ? 78 : 74;
-  const subSize = isPortrait ? 32 : 28;
-  const padX = isPortrait ? 72 : 120;
+  const headlineSize = isPortrait ? (isSelectionBox ? 64 : 76) : 68;
+  const subSize = isPortrait ? 30 : 26;
+  const padX = isPortrait ? 68 : 110;
+  // Lift content cleanly when the bottom-right 2D avatar presenter is enabled
+  const paddingBottom = showAvatar ? (isPortrait ? 310 : 90) : 0;
 
   return (
     <AbsoluteFill
@@ -140,6 +442,7 @@ const MotionSceneCard: React.FC<{
         alignItems: "center",
         paddingLeft: padX,
         paddingRight: padX,
+        paddingBottom,
         textAlign: "center",
         opacity,
         transform: `translateY(${translateY}px) scale(${scale})`,
@@ -151,40 +454,20 @@ const MotionSceneCard: React.FC<{
           style={{
             display: "inline-flex",
             alignItems: "center",
-            padding: isPortrait ? "10px 24px" : "8px 20px",
+            padding: isPortrait ? "9px 22px" : "7px 18px",
             borderRadius: 999,
-            backgroundColor: `${accent}22`,
-            border: `1.5px solid ${accent}88`,
+            backgroundColor: `${accent}20`,
+            border: `1.5px solid ${accent}80`,
             color: accent,
-            fontSize: isPortrait ? 22 : 18,
+            fontSize: isPortrait ? 20 : 16,
             fontWeight: 800,
             letterSpacing: "0.14em",
             textTransform: "uppercase",
             fontFamily: "Montserrat, Inter, system-ui, sans-serif",
-            marginBottom: isPortrait ? 34 : 26,
+            marginBottom: isPortrait ? 30 : 22,
           }}
         >
           {scene.eyebrow}
-        </div>
-      )}
-
-      {/* Main Stat Display */}
-      {scene.sceneType === "stat" && scene.metricValue && (
-        <div
-          style={{
-            fontSize: isPortrait ? 186 : 168,
-            fontWeight: 900,
-            lineHeight: 0.95,
-            color: accent,
-            letterSpacing: "-0.04em",
-            fontFamily: "Montserrat, Inter, system-ui, sans-serif",
-            WebkitTextStroke: "4px #020617",
-            paintOrder: "stroke fill",
-            textShadow: `0 12px 0 #020617, 0 0 56px ${accent}66`,
-            marginBottom: 24,
-          }}
-        >
-          {scene.metricValue}
         </div>
       )}
 
@@ -195,53 +478,83 @@ const MotionSceneCard: React.FC<{
           color: primary,
           fontSize:
             scene.sceneType === "quote"
-              ? Math.round(headlineSize * 0.78)
-              : scene.sceneType === "stat"
+              ? Math.round(headlineSize * 0.8)
+              : scene.sceneType === "stat" || scene.sceneType === "gauge"
                 ? Math.round(headlineSize * 0.72)
                 : headlineSize,
-          fontWeight: 900,
-          lineHeight: 1.06,
-          letterSpacing: "-0.03em",
-          textTransform: scene.sceneType === "quote" ? "none" : "uppercase",
+          fontWeight: isSelectionBox ? 700 : 900,
+          lineHeight: 1.24,
+          letterSpacing: "-0.025em",
+          textTransform: isSelectionBox || scene.sceneType === "quote" ? "none" : "uppercase",
           fontStyle: scene.sceneType === "quote" ? "italic" : "normal",
-          fontFamily: "Montserrat, Inter, system-ui, sans-serif",
-          textShadow: "0 8px 30px rgba(0,0,0,0.65)",
+          fontFamily: "Inter, Montserrat, system-ui, sans-serif",
+          textShadow: "0 8px 30px rgba(0,0,0,0.6)",
           maxWidth: isPortrait ? 920 : 1380,
+          marginBottom: scene.sceneType === "stat" || scene.sceneType === "gauge" ? 30 : 0,
         }}
       >
-        {scene.sceneType === "quote" ? `“${scene.headline}”` : renderHighlightedHeadline(scene.headline, scene.highlightWord, accent)}
+        {scene.sceneType === "quote"
+          ? `“${scene.headline}”`
+          : renderHighlightedHeadline(scene.headline, scene.highlightWord, accent, primary, highlightMode)}
       </h1>
 
-      {/* Accent Bar */}
-      <div
-        style={{
-          width: interpolate(enter, [0, 1], [0, isPortrait ? 180 : 160], {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          }),
-          height: 7,
-          borderRadius: 999,
-          backgroundColor: accent,
-          boxShadow: `0 0 22px ${accent}88`,
-          marginTop: 28,
-          marginBottom: scene.subtext || scene.items?.length || scene.codeLines?.length ? 28 : 0,
-        }}
-      />
+      {/* Split Flip-Counter Stat Card */}
+      {scene.sceneType === "stat" && scene.metricValue && (
+        <SplitFlipCounter
+          value={scene.metricValue}
+          label={scene.metricLabel}
+          accentHex={accent}
+          frame={frame}
+          fps={fps}
+          isPortrait={isPortrait}
+        />
+      )}
 
-      {/* Metric Label or Subtext */}
-      {(scene.metricLabel || scene.subtext) && (
+      {/* Radial Score Gauge */}
+      {scene.sceneType === "gauge" && scene.metricValue && (
+        <RadialScoreGauge
+          scoreStr={scene.metricValue}
+          maxScore={scene.scoreMax || 100}
+          label={scene.metricLabel}
+          accentHex={accent}
+          frame={frame}
+          fps={fps}
+          isPortrait={isPortrait}
+        />
+      )}
+
+      {/* Accent Bar (for non-stat / non-gauge scenes) */}
+      {scene.sceneType !== "stat" && scene.sceneType !== "gauge" && (
+        <div
+          style={{
+            width: interpolate(enter, [0, 1], [0, isPortrait ? 140 : 130], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+            }),
+            height: 6,
+            borderRadius: 999,
+            backgroundColor: accent,
+            boxShadow: `0 0 22px ${accent}88`,
+            marginTop: 26,
+            marginBottom: scene.subtext || scene.items?.length || scene.codeLines?.length ? 26 : 0,
+          }}
+        />
+      )}
+
+      {/* Subtext */}
+      {scene.subtext && scene.sceneType !== "stat" && scene.sceneType !== "gauge" && (
         <p
           style={{
             margin: 0,
-            color: "rgba(226, 232, 240, 0.92)",
+            color: "rgba(226, 232, 240, 0.88)",
             fontSize: subSize,
-            fontWeight: 600,
-            lineHeight: 1.38,
+            fontWeight: 500,
+            lineHeight: 1.4,
             maxWidth: isPortrait ? 860 : 1120,
             fontFamily: "Inter, system-ui, sans-serif",
           }}
         >
-          {scene.metricLabel || scene.subtext}
+          {scene.subtext}
         </p>
       )}
 
@@ -251,14 +564,14 @@ const MotionSceneCard: React.FC<{
           style={{
             display: "flex",
             flexDirection: "column",
-            gap: isPortrait ? 20 : 16,
-            marginTop: 22,
+            gap: isPortrait ? 16 : 14,
+            marginTop: 20,
             width: "100%",
-            maxWidth: isPortrait ? 860 : 980,
+            maxWidth: isPortrait ? 860 : 960,
             textAlign: "left",
           }}
         >
-          {scene.items.slice(0, 5).map((item, idx) => {
+          {scene.items.slice(0, 4).map((item, idx) => {
             const itemSpring = spring({
               frame: Math.max(0, frame - 6 - idx * 8),
               fps,
@@ -270,27 +583,27 @@ const MotionSceneCard: React.FC<{
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  gap: 20,
-                  padding: isPortrait ? "20px 26px" : "16px 24px",
-                  borderRadius: 20,
-                  backgroundColor: "rgba(15, 23, 42, 0.78)",
+                  gap: 18,
+                  padding: isPortrait ? "18px 24px" : "15px 22px",
+                  borderRadius: 18,
+                  backgroundColor: "rgba(17, 21, 32, 0.86)",
                   border: `1.5px solid ${accent}44`,
                   boxShadow: "0 14px 34px rgba(0,0,0,0.45)",
                   opacity: Math.min(1, itemSpring),
-                  transform: `translateX(${interpolate(itemSpring, [0, 1], [-34, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })}px)`,
+                  transform: `translateX(${interpolate(itemSpring, [0, 1], [-30, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })}px)`,
                 }}
               >
                 <div
                   style={{
-                    width: isPortrait ? 48 : 42,
-                    height: isPortrait ? 48 : 42,
-                    borderRadius: 14,
+                    width: isPortrait ? 44 : 38,
+                    height: isPortrait ? 44 : 38,
+                    borderRadius: 12,
                     backgroundColor: accent,
                     color: "#020617",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    fontSize: isPortrait ? 24 : 20,
+                    fontSize: isPortrait ? 22 : 18,
                     fontWeight: 900,
                     flexShrink: 0,
                     fontFamily: "Montserrat, Inter, system-ui, sans-serif",
@@ -301,7 +614,7 @@ const MotionSceneCard: React.FC<{
                 <span
                   style={{
                     color: primary,
-                    fontSize: isPortrait ? 30 : 26,
+                    fontSize: isPortrait ? 28 : 24,
                     fontWeight: 700,
                     lineHeight: 1.25,
                     fontFamily: "Inter, system-ui, sans-serif",
@@ -324,7 +637,7 @@ const MotionSceneCard: React.FC<{
             alignItems: "center",
             justifyContent: "center",
             gap: isPortrait ? 14 : 18,
-            marginTop: 26,
+            marginTop: 22,
             width: "100%",
             maxWidth: isPortrait ? 820 : 1480,
           }}
@@ -339,31 +652,24 @@ const MotionSceneCard: React.FC<{
               <React.Fragment key={idx}>
                 <div
                   style={{
-                    padding: isPortrait ? "22px 32px" : "24px 30px",
-                    minWidth: isPortrait ? 520 : 220,
-                    borderRadius: 20,
-                    backgroundColor: "rgba(15, 23, 42, 0.85)",
+                    padding: isPortrait ? "20px 30px" : "22px 28px",
+                    minWidth: isPortrait ? 480 : 210,
+                    borderRadius: 18,
+                    backgroundColor: "#111520",
                     border: `2px solid ${idx === scene.items!.length - 1 ? accent : `${accent}66`}`,
-                    boxShadow: `0 12px 32px rgba(0,0,0,0.45), 0 0 22px ${accent}22`,
+                    boxShadow: `0 12px 32px rgba(0,0,0,0.5), 0 0 22px ${accent}22`,
                     color: primary,
-                    fontSize: isPortrait ? 30 : 24,
+                    fontSize: isPortrait ? 28 : 24,
                     fontWeight: 800,
                     fontFamily: "Inter, system-ui, sans-serif",
                     opacity: Math.min(1, nodeSpring),
-                    transform: `scale(${interpolate(nodeSpring, [0, 1], [0.8, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })})`,
+                    transform: `scale(${interpolate(nodeSpring, [0, 1], [0.82, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })})`,
                   }}
                 >
                   {node}
                 </div>
                 {idx < Math.min(4, scene.items!.length) - 1 && (
-                  <span
-                    style={{
-                      color: accent,
-                      fontSize: isPortrait ? 36 : 34,
-                      fontWeight: 900,
-                      opacity: Math.min(1, nodeSpring),
-                    }}
-                  >
+                  <span style={{ color: accent, fontSize: 32, fontWeight: 900, opacity: Math.min(1, nodeSpring) }}>
                     {isPortrait ? "↓" : "→"}
                   </span>
                 )}
@@ -377,18 +683,18 @@ const MotionSceneCard: React.FC<{
       {scene.sceneType === "code" && scene.codeLines && scene.codeLines.length > 0 && (
         <div
           style={{
-            marginTop: 26,
+            marginTop: 22,
             width: "100%",
             maxWidth: isPortrait ? 880 : 1140,
             borderRadius: 20,
-            backgroundColor: "rgba(2, 6, 23, 0.92)",
+            backgroundColor: "rgba(9, 12, 18, 0.94)",
             border: `1.5px solid ${accent}55`,
             boxShadow: `0 20px 50px rgba(0,0,0,0.6), 0 0 28px ${accent}1a`,
-            padding: isPortrait ? "26px 28px" : "24px 30px",
+            padding: isPortrait ? "24px 26px" : "22px 28px",
             textAlign: "left",
           }}
         >
-          <div style={{ display: "flex", gap: 8, marginBottom: 18 }}>
+          <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
             <span style={{ width: 12, height: 12, borderRadius: 999, backgroundColor: "#ef4444" }} />
             <span style={{ width: 12, height: 12, borderRadius: 999, backgroundColor: "#f59e0b" }} />
             <span style={{ width: 12, height: 12, borderRadius: 999, backgroundColor: "#22c55e" }} />
@@ -404,7 +710,7 @@ const MotionSceneCard: React.FC<{
                 style={{
                   color: line.trim().startsWith("#") || line.trim().startsWith("//") ? "#94a3b8" : idx === 0 ? accent : "#e2e8f0",
                   fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, monospace",
-                  fontSize: isPortrait ? 24 : 23,
+                  fontSize: isPortrait ? 23 : 22,
                   lineHeight: 1.55,
                   opacity: lineOpacity,
                   whiteSpace: "pre-wrap",
@@ -434,31 +740,32 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
   const resolvedPlan = plan && plan.scenes && plan.scenes.length > 0 ? plan : FALLBACK_PLAN;
   const styleSheet = resolvedPlan.styleSheet || DEFAULT_STYLE_SHEET;
   const isPortrait = height > width;
-  const accent = styleSheet.accentHex || "#facc15";
-  const bg = styleSheet.backgroundHex || "#06080f";
+  const accent = styleSheet.accentHex || "#3b82f6";
+  const bg = styleSheet.backgroundHex || "#05060a";
+  const showAvatar = Boolean(resolvedPlan.showAvatar);
 
-  // Precompute frame offsets cleanly
   const sceneTimings: Array<{ scene: FacelessScene; from: number; dur: number }> = [];
   let cursor = 0;
-  for (const scene of resolvedPlan.scenes) {
+  let activePoseIndex = 0;
+  for (let i = 0; i < resolvedPlan.scenes.length; i++) {
+    const scene = resolvedPlan.scenes[i];
     const dur = Math.max(Math.round(1.5 * fps), Math.round((scene.durationSeconds || 3.5) * fps));
+    if (frame >= cursor && frame < cursor + dur) activePoseIndex = i;
     sceneTimings.push({ scene, from: cursor, dur });
     cursor += dur;
   }
 
-  // Slow ambient glow orb movement (pure CSS transform, fast & deterministic)
-  const driftX = Math.sin(frame / 55) * 45;
-  const driftY = Math.cos(frame / 70) * 35;
+  const driftX = Math.sin(frame / 55) * 40;
+  const driftY = Math.cos(frame / 70) * 30;
   const progressPct = Math.min(100, (frame / Math.max(1, durationInFrames)) * 100);
 
   return (
     <AbsoluteFill style={{ backgroundColor: bg, overflow: "hidden" }}>
-      {/* Subtle animated dot grid */}
+      {/* Subtle architectural grid background */}
       <AbsoluteFill
         style={{
-          backgroundImage: `radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px)`,
-          backgroundSize: "44px 44px",
-          opacity: 0.55,
+          backgroundImage: `linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)`,
+          backgroundSize: "54px 54px",
         }}
       />
 
@@ -466,25 +773,26 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
       <div
         style={{
           position: "absolute",
-          top: isPortrait ? 180 : -120,
+          top: isPortrait ? 140 : -120,
           left: -120,
-          width: isPortrait ? 640 : 760,
-          height: isPortrait ? 640 : 760,
+          width: isPortrait ? 600 : 720,
+          height: isPortrait ? 600 : 720,
           borderRadius: 9999,
-          background: `radial-gradient(circle, ${accent}2b 0%, transparent 68%)`,
+          background: `radial-gradient(circle, ${accent}24 0%, transparent 68%)`,
           transform: `translate(${driftX}px, ${driftY}px)`,
         }}
       />
       <div
         style={{
           position: "absolute",
-          bottom: isPortrait ? 180 : -140,
-          right: -120,
-          width: isPortrait ? 620 : 720,
-          height: isPortrait ? 620 : 720,
+          bottom: isPortrait ? 80 : -160,
+          left: "50%",
+          width: isPortrait ? 780 : 960,
+          height: 360,
+          marginLeft: isPortrait ? -390 : -480,
           borderRadius: 9999,
-          background: `radial-gradient(circle, #3b82f626 0%, transparent 70%)`,
-          transform: `translate(${-driftX}px, ${-driftY}px)`,
+          background: `radial-gradient(ellipse, ${accent}22 0%, transparent 70%)`,
+          opacity: 0.75,
         }}
       />
 
@@ -501,6 +809,7 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
             styleSheet={styleSheet}
             durationInFrames={dur}
             isPortrait={isPortrait}
+            showAvatar={showAvatar}
           />
           {styleSheet.enableSfx !== false && scene.sfx !== "none" && (
             <Audio
@@ -511,17 +820,27 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
         </Sequence>
       ))}
 
+      {/* Optional Animated 2D Vector Presenter Avatar */}
+      {showAvatar && (
+        <FacelessAvatarPresenter
+          accentHex={accent}
+          isPortrait={isPortrait}
+          poseIndex={activePoseIndex}
+        />
+      )}
+
       {/* Top Retention Progress Bar */}
       <div
         style={{
           position: "absolute",
-          top: isPortrait ? 52 : 28,
+          top: isPortrait ? 48 : 26,
           left: isPortrait ? 44 : 48,
           right: isPortrait ? 44 : 48,
-          height: 7,
+          height: 6,
           borderRadius: 999,
-          backgroundColor: "rgba(255,255,255,0.14)",
+          backgroundColor: "rgba(255,255,255,0.12)",
           overflow: "hidden",
+          zIndex: 30,
         }}
       >
         <div
@@ -538,16 +857,15 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
       <div
         style={{
           position: "absolute",
-          bottom: isPortrait ? 58 : 28,
-          left: 0,
-          right: 0,
-          textAlign: "center",
-          color: "rgba(148, 163, 184, 0.7)",
-          fontSize: isPortrait ? 20 : 16,
+          bottom: isPortrait ? 44 : 24,
+          left: isPortrait ? 44 : 48,
+          color: "rgba(148, 163, 184, 0.55)",
+          fontSize: isPortrait ? 18 : 14,
           fontWeight: 700,
           letterSpacing: "0.14em",
           textTransform: "uppercase",
           fontFamily: "Inter, system-ui, sans-serif",
+          zIndex: 30,
         }}
       >
         {resolvedPlan.title}
