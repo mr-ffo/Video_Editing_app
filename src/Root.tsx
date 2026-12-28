@@ -12,6 +12,7 @@ import { demoKeywordCues } from "./data/scenePresets";
 import { timing } from "./theme/timing";
 
 import { DynamicSceneComposition } from "./compositions/DynamicSceneComposition";
+import { FacelessMotionVideo, type FacelessMotionVideoProps } from "./compositions/FacelessMotionVideo";
 import { TEMPLATE_PROJECTS } from "./data/sceneTemplates";
 import { calculateTotalScenesDuration } from "./types/scene";
 
@@ -222,6 +223,32 @@ export const RemotionRoot: React.FC = () => {
         width={1920}
         height={1080}
         defaultProps={{ durationMinutes: 5 }}
+      />
+
+      {/* 13. Faceless AI Motion Graphics Video (9:16, 16:9, or 1:1) */}
+      <Composition
+        id="FacelessMotionVideo"
+        component={FacelessMotionVideo}
+        durationInFrames={450}
+        fps={30}
+        width={1080}
+        height={1920}
+        calculateMetadata={({ props }) => {
+          const typed = props as FacelessMotionVideoProps;
+          const plan = typed?.plan;
+          const ratio = plan?.aspectRatio || "9:16";
+          const width = ratio === "16:9" ? 1920 : 1080;
+          const height = ratio === "9:16" ? 1920 : 1080;
+          const totalSec = plan?.scenes?.length
+            ? plan.scenes.reduce((acc, s) => acc + Math.max(1.5, Number(s.durationSeconds) || 3.5), 0)
+            : 15;
+          return {
+            width,
+            height,
+            durationInFrames: Math.max(90, Math.round(totalSec * 30)),
+          };
+        }}
+        defaultProps={{}}
       />
     </>
   );

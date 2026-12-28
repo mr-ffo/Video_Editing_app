@@ -179,6 +179,10 @@ export interface AiEditPlan {
   attentionAccent?: AttentionAccent;
   attentionWordsEnabled?: boolean;
   attentionWords?: AttentionWordCue[];
+  enableSfx?: boolean;
+  sfxVolume?: number;
+  styleSheetId?: string;
+  customStyleNotes?: string;
   zoomCues?: ZoomCue[];
   retentionHooks?: RetentionHookCue[];
   cuts?: CutRegion[];
@@ -218,4 +222,7 @@ export interface AiEditRequest {
   subtitleStyle?: SubtitleStyle;
   attentionAccent?: AttentionAccent;
   attentionWordsEnabled?: boolean;
+  enableSfx?: boolean;
+  styleSheetId?: string;
+  customStyleNotes?: string;
 }

@@ -7,6 +7,7 @@ export const maxDuration = 60;
 
 const ALLOWED_COMPOSITIONS = [
   "DynamicProject",
+  "FacelessMotionVideo",
   "VideoOverlay",
   "VideoOverlay-2min",
   "VideoOverlay-3min",

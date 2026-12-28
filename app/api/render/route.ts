@@ -51,6 +51,7 @@ export async function POST(request: Request) {
 
     const ALLOWED_COMPOSITIONS = [
       "DynamicProject",
+      "FacelessMotionVideo",
       "VideoOverlay",
       "VideoOverlay-2min",
       "VideoOverlay-3min",

@@ -9,6 +9,7 @@ import { SmartVideo } from "../components/video/SmartVideo";
 import { SmartZoomLayer } from "../components/video/SmartZoomLayer";
 import { SplitScreenContainer } from "../components/video/SplitScreenContainer";
 import { AttentionWordOverlay } from "../components/video/AttentionWordOverlay";
+import { SoundEffectsOverlay } from "../components/video/SoundEffectsOverlay";
 import { SubtitleOverlay } from "../components/video/SubtitleOverlay";
 import { getTimelineForDuration, type VideoDurationMinutes } from "../data/timelinePresets";
 import { ArchitectureScene } from "../scenes/ArchitectureScene";
@@ -198,6 +199,15 @@ export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
           enabled={aiEditPlan.attentionWordsEnabled !== false}
           aspectRatio={resolvedRatio}
           defaultAccent={aiEditPlan.attentionAccent || "yellow"}
+        />
+
+        {/* Deterministic Royalty-Free Sound Effects (impact, whoosh, pop) */}
+        <SoundEffectsOverlay
+          enabled={aiEditPlan.enableSfx !== false}
+          volume={aiEditPlan.sfxVolume ?? 0.24}
+          attentionWords={aiEditPlan.attentionWords}
+          mediaPopups={aiEditPlan.mediaPopups}
+          retentionHooks={aiEditPlan.retentionHooks}
         />
 
         {/* Intro Title Card (translucent scrim keeps video visible underneath) */}
