@@ -194,6 +194,7 @@ export async function POST(request: Request) {
       enableMusic?: unknown;
       enableVoiceover?: unknown;
       voiceName?: unknown;
+      strictScript?: unknown;
     };
     try {
       body = await request.json();
@@ -226,33 +227,51 @@ export async function POST(request: Request) {
         ? body.voiceName.trim()
         : "en-US-AndrewNeural";
 
+    const wordCount = prompt.split(/\s+/).filter(Boolean).length;
+    const strictScript =
+      typeof body.strictScript === "boolean"
+        ? body.strictScript
+        : wordCount >= 35 || prompt.includes("\n");
+
     const styleSheet = getStyleSheetById(styleSheetId);
     const styleGuideText = formatStyleSheetForPrompt(styleSheet, customStyleNotes);
-    const sceneCount =
-      targetDuration <= 60
+    const sceneCount = strictScript
+      ? Math.min(45, Math.max(3, Math.ceil(wordCount / 16)))
+      : targetDuration <= 60
         ? Math.min(14, Math.max(4, Math.round(targetDuration / 4)))
         : Math.min(40, Math.max(12, Math.round(targetDuration / 7.5)));
 
-    const geminiPrompt = `You are a world-class motion graphics director creating a high-retention FACELESS animated video (kinetic typography, realistic cinematic imagery, stats, gauges, step cards, flow diagrams, and code snippets).
+    const strictRules = strictScript
+      ? `
+STRICT VERBATIM SCRIPT MODE (CRITICAL):
+- The user pasted their EXACT script. You MUST follow it word-for-word in order!
+- Split the user's exact script into logical beats/sentences across the scenes.
+- Each scene's "narration" field MUST contain the EXACT verbatim wording from that part of the user's script — DO NOT rewrite, DO NOT paraphrase, DO NOT invent new claims, DO NOT skip sentences, and DO NOT add extra intro/outro lines not in the script.
+- Each scene's "headline" must summarize ONLY the words from that exact beat (short punchy phrase taken from their words).
+- Set "durationSeconds" realistically for speaking that exact sentence aloud (~2.5 words per second, min 2.5s).`
+      : `
+CREATIVE TOPIC MODE:
+- Write a crisp, engaging spoken "narration" sentence for EACH scene matching durationSeconds (~2.5 words/sec).`;
 
-VIDEO BRIEF:
-- Topic / Script: "${prompt}"
+    const geminiPrompt = `You are a world-class motion graphics director creating a high-retention FACELESS animated video (kinetic typography, realistic cinematic imagery, stats, gauges, charts, step cards, flow diagrams, and code snippets).
+
+${strictScript ? "EXACT USER SCRIPT (DO NOT ALTER WORDING):" : "VIDEO TOPIC BRIEF:"}
+"""
+${prompt}
+"""
 - Target Audience: ${audience}
 - Format: ${aspectRatio}
-- Target Total Duration: ~${targetDuration} seconds (${sceneCount} scenes)
+- Target Scene Count: ~${sceneCount} scenes (target total ~${targetDuration}s)
+${strictRules}
 
 ${styleGuideText}
 
 RULES:
 1. Return STRICT JSON only (no markdown fences, no commentary).
-2. Create ${sceneCount} visually varied scenes whose "durationSeconds" sum to roughly ${targetDuration} seconds (each scene 3.0 to 6.0s).
-3. First scene MUST be sceneType "hook" with a scroll-stopping headline (max 6 words).
-4. Last scene MUST be sceneType "cta" with a punchy call to action.
-5. Mix scene types for visual variety: "hook", "stat", "gauge", "bullets", "flow", "code", "quote".
-6. Pick 1 strong "highlightWord" that appears verbatim inside "headline".
-7. Write a natural, energetic spoken "narration" sentence for EACH scene (1 short sentence that matches durationSeconds when spoken aloud by a voiceover artist).
-8. Write a vivid photorealistic "visualPrompt" for EACH scene describing a dark, modern, cinematic photo/illustration matching the scene topic (no text inside the image).
-9. Assign fitting "sfx": "impact" (hook/cta), "whoosh" (stat/flow/gauge), or "pop" (bullets/code).
+2. Mix scene types for visual variety: "hook", "stat", "gauge", "chart", "bullets", "flow", "code", "quote", "cta".
+3. Pick 1 strong "highlightWord" that appears verbatim inside "headline".
+4. Write a vivid photorealistic "visualPrompt" for EACH scene describing a dark, modern, cinematic photo/illustration matching that exact scene (no text inside the image).
+5. Assign fitting "sfx": "impact" (hook/cta), "whoosh" (stat/flow/gauge/chart), or "pop" (bullets/code).
 
 JSON SCHEMA:
 {
@@ -317,7 +336,7 @@ JSON SCHEMA:
           {
             contents: [{ parts: [{ text: geminiPrompt }] }],
             generationConfig: {
-              temperature: 0.7,
+              temperature: strictScript ? 0.2 : 0.7,
               responseMimeType: "application/json",
             },
           },

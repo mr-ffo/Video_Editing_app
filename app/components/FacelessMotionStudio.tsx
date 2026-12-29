@@ -42,6 +42,7 @@ export const FacelessMotionStudio: React.FC = () => {
   const [enableVoiceover, setEnableVoiceover] = useState<boolean>(true);
   const [voiceName, setVoiceName] = useState<string>("en-US-AndrewNeural");
   const [showAvatar, setShowAvatar] = useState<boolean>(true);
+  const [strictScript, setStrictScript] = useState<boolean>(true);
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +93,7 @@ export const FacelessMotionStudio: React.FC = () => {
           enableVoiceover,
           voiceName,
           showAvatar,
+          strictScript,
         }),
       });
       const data = await parseSafeJson(res);
@@ -290,14 +292,40 @@ export const FacelessMotionStudio: React.FC = () => {
         {/* Describe Topic + Options */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2 space-y-2">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              2. Describe What The Video Is About (or Paste Your Script)
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                2. {strictScript ? "Paste Your Exact Script (Word-for-Word)" : "Describe Your Video Topic"}
+              </label>
+              <div className="flex items-center rounded-lg border border-slate-700 bg-slate-950/80 p-0.5 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => setStrictScript(true)}
+                  className={`rounded-md px-2.5 py-1 font-bold transition-colors cursor-pointer ${
+                    strictScript ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  📜 Exact Script
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStrictScript(false)}
+                  className={`rounded-md px-2.5 py-1 font-bold transition-colors cursor-pointer ${
+                    !strictScript ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  ✨ AI Write Script
+                </button>
+              </div>
+            </div>
             <textarea
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              rows={4}
-              placeholder='Example: "Explain how AWS Lambda saves startups money compared to keeping EC2 servers running 24/7 — include 3 simple steps, a flow diagram, and a strong hook."'
+              rows={5}
+              placeholder={
+                strictScript
+                  ? "Paste your exact script here — Gemini will split it into animated scenes and keep every single word verbatim for the voiceover!"
+                  : 'Example: "Explain how AWS Lambda saves startups money compared to EC2 — include 3 steps and a strong hook."'
+              }
               className="w-full rounded-2xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-yellow-400"
             />
           </div>
