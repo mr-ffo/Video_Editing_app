@@ -4,6 +4,7 @@ import type { AspectRatio } from "./scene";
 export type StyleSheetPresetId =
   | "keynote-blue"
   | "neon-lime"
+  | "editorial-light"
   | "hormozi-bold"
   | "tech-minimalist"
   | "cinematic-doc"
@@ -36,6 +37,7 @@ export type FacelessSceneType =
   | "hook"
   | "stat"
   | "gauge"
+  | "chart"
   | "bullets"
   | "flow"
   | "code"

@@ -1880,13 +1880,45 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={triggerExport}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-blue-600/30 hover:from-blue-500 hover:to-indigo-500 transition-all cursor-pointer"
-          >
-            🚀 Export Final Video (MP4)
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Live Platform Format Switcher */}
+            <div className="flex items-center rounded-xl border border-slate-700 bg-slate-950/80 p-1 text-[11px]">
+              {(
+                [
+                  { id: "16:9", label: "16:9 YT" },
+                  { id: "9:16", label: "9:16 TikTok" },
+                  { id: "1:1", label: "1:1 IG" },
+                ] as const
+              ).map((fmt) => {
+                const active = (aiPlan.aspectRatio || aspectRatio) === fmt.id;
+                return (
+                  <button
+                    key={fmt.id}
+                    type="button"
+                    onClick={() => {
+                      setAspectRatio(fmt.id);
+                      setAiPlan({ ...aiPlan, aspectRatio: fmt.id });
+                    }}
+                    className={`rounded-lg px-2.5 py-1 font-bold transition-colors cursor-pointer ${
+                      active
+                        ? "bg-blue-600 text-white"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    {fmt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={triggerExport}
+              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-blue-600/30 hover:from-blue-500 hover:to-indigo-500 transition-all cursor-pointer"
+            >
+              🚀 Export Final Video (MP4)
+            </button>
+          </div>
         </div>
 
         {aiError && (
@@ -2763,8 +2795,33 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                   <div className="space-y-1.5">
                     <p className="text-sm font-bold text-emerald-400">✓ {videoFileName}</p>
                     <p className="text-xs text-slate-400">
-                      Duration: {formatClock(videoDurationSeconds)} • Format: {aspectRatio} (click to change)
+                      Duration: {formatClock(videoDurationSeconds)} • Output: {aspectRatio} ({aspectRatio === "9:16" ? "1080×1920" : aspectRatio === "1:1" ? "1080×1080" : "1920×1080"})
                     </p>
+                    <div
+                      className="flex flex-wrap items-center justify-center gap-1.5 pt-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {(
+                        [
+                          { id: "16:9", label: "📺 16:9 YouTube" },
+                          { id: "9:16", label: "📱 9:16 TikTok / Reels" },
+                          { id: "1:1", label: "⬛ 1:1 Instagram" },
+                        ] as const
+                      ).map((fmt) => (
+                        <button
+                          key={fmt.id}
+                          type="button"
+                          onClick={() => setAspectRatio(fmt.id)}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                            aspectRatio === fmt.id
+                              ? "bg-blue-600 text-white"
+                              : "border border-slate-700 bg-slate-900/80 text-slate-300 hover:text-white"
+                          }`}
+                        >
+                          {fmt.label}
+                        </button>
+                      ))}
+                    </div>
                     {(videoCloudStatus || videoS3Key) && (
                       <div className="flex flex-wrap items-center justify-center gap-2">
                         <p className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-0.5 text-[11px] font-semibold text-emerald-300">

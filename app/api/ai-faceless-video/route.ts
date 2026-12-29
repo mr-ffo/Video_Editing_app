@@ -26,6 +26,7 @@ const VALID_SCENE_TYPES: FacelessSceneType[] = [
   "hook",
   "stat",
   "gauge",
+  "chart",
   "bullets",
   "flow",
   "code",

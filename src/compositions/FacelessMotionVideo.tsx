@@ -80,93 +80,130 @@ const FALLBACK_PLAN: FacelessVideoPlan = {
   ],
 };
 
+function isLightColor(hex: string): boolean {
+  const clean = hex.replace("#", "").trim();
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 165;
+}
+
 function renderHighlightedHeadline(
   headline: string,
   highlightWord: string | undefined,
   accentHex: string,
   primaryHex: string,
-  highlightMode: "glow" | "selection-box"
+  highlightMode: "glow" | "selection-box",
+  frame: number,
+  fps: number,
+  isLightBg: boolean
 ): React.ReactNode {
-  if (!highlightWord?.trim()) return headline;
-  const escaped = highlightWord.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`(${escaped})`, "i");
-  const parts = headline.split(regex);
+  const words = headline.trim().split(/\s+/).filter(Boolean);
+  const targetClean = (highlightWord || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
-  if (highlightMode === "selection-box") {
-    return parts.map((part, idx) =>
-      regex.test(part) ? (
+  return words.map((word, idx) => {
+    const wClean = word.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const isHit =
+      Boolean(targetClean) &&
+      (wClean === targetClean || wClean.includes(targetClean));
+
+    const wSpring = spring({
+      frame: Math.max(0, frame - idx * 3),
+      fps,
+      config: { damping: 14, stiffness: 250, mass: 0.6 },
+    });
+    const ty = interpolate(wSpring, [0, 1], [22, 0], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    const sc = interpolate(wSpring, [0, 1], [0.88, 1], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    const op = Math.min(1, wSpring * 1.25);
+
+    if (highlightMode === "selection-box") {
+      if (isHit) {
+        return (
+          <span
+            key={`${word}-${idx}`}
+            style={{
+              position: "relative",
+              display: "inline-block",
+              color: primaryHex,
+              fontWeight: 800,
+              padding: "2px 14px 6px",
+              margin: "4px 8px",
+              border: `2.5px solid ${accentHex}`,
+              borderRadius: 4,
+              backgroundColor: `${accentHex}16`,
+              boxShadow: `0 0 24px ${accentHex}28`,
+              opacity: op,
+              transform: `translateY(${ty}px) scale(${sc})`,
+            }}
+          >
+            <span
+              style={{
+                position: "absolute",
+                top: -6,
+                left: -6,
+                width: 11,
+                height: 11,
+                borderRadius: 999,
+                backgroundColor: accentHex,
+                boxShadow: `0 0 10px ${accentHex}`,
+              }}
+            />
+            <span
+              style={{
+                position: "absolute",
+                bottom: -6,
+                right: -6,
+                width: 11,
+                height: 11,
+                borderRadius: 999,
+                backgroundColor: accentHex,
+                boxShadow: `0 0 10px ${accentHex}`,
+              }}
+            />
+            {word}
+          </span>
+        );
+      }
+      return (
         <span
-          key={idx}
+          key={`${word}-${idx}`}
           style={{
-            position: "relative",
             display: "inline-block",
-            color: primaryHex,
-            fontWeight: 800,
-            padding: "2px 14px 6px",
-            margin: "0 6px",
-            border: `2.5px solid ${accentHex}`,
-            borderRadius: 4,
-            backgroundColor: `${accentHex}12`,
-            boxShadow: `0 0 24px ${accentHex}28`,
-          }}
-        >
-          {/* Top-left anchor dot */}
-          <span
-            style={{
-              position: "absolute",
-              top: -7,
-              left: -7,
-              width: 12,
-              height: 12,
-              borderRadius: 999,
-              backgroundColor: accentHex,
-              boxShadow: `0 0 10px ${accentHex}`,
-            }}
-          />
-          {/* Bottom-right anchor dot */}
-          <span
-            style={{
-              position: "absolute",
-              bottom: -7,
-              right: -7,
-              width: 12,
-              height: 12,
-              borderRadius: 999,
-              backgroundColor: accentHex,
-              boxShadow: `0 0 10px ${accentHex}`,
-            }}
-          />
-          {part}
-        </span>
-      ) : (
-        <span
-          key={idx}
-          style={{
-            color: "rgba(226, 232, 240, 0.56)",
+            margin: "0 7px",
+            color: isLightBg ? "rgba(15, 23, 42, 0.52)" : "rgba(226, 232, 240, 0.55)",
             fontWeight: 500,
+            opacity: op,
+            transform: `translateY(${ty}px) scale(${sc})`,
           }}
         >
-          {part}
+          {word}
         </span>
-      )
-    );
-  }
+      );
+    }
 
-  return parts.map((part, idx) =>
-    regex.test(part) ? (
+    return (
       <span
-        key={idx}
+        key={`${word}-${idx}`}
         style={{
-          color: accentHex,
-          textShadow: `0 0 34px ${accentHex}66`,
+          display: "inline-block",
+          margin: "0 7px",
+          color: isHit ? accentHex : primaryHex,
+          textShadow: isHit ? `0 0 30px ${accentHex}66` : undefined,
+          opacity: op,
+          transform: `translateY(${ty}px) scale(${isHit ? sc * 1.04 : sc})`,
         }}
       >
-        {part}
+        {word}
       </span>
-    ) : (
-      <React.Fragment key={idx}>{part}</React.Fragment>
-    )
-  );
+    );
+  });
 }
 
 /** Mechanical split flip-counter digit tiles (inspired by reelsuniai_20261228_1.mp4). */
@@ -388,6 +425,125 @@ const RadialScoreGauge: React.FC<{
   );
 };
 
+/** Animated ascending growth line chart with glowing head dot & shaded gradient fill. */
+const AnimatedGrowthChart: React.FC<{
+  label?: string;
+  metricValue?: string;
+  accentHex: string;
+  frame: number;
+  fps: number;
+  isPortrait: boolean;
+  isLightBg: boolean;
+}> = ({ label, metricValue, accentHex, frame, fps, isPortrait, isLightBg }) => {
+  const prog = interpolate(
+    spring({ frame, fps, config: { damping: 18, stiffness: 90, mass: 1 } }),
+    [0, 1],
+    [0, 1],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
+
+  const w = isPortrait ? 780 : 880;
+  const h = isPortrait ? 310 : 280;
+  const pathD = "M 30 250 C 160 245, 220 190, 340 175 C 460 160, 520 95, 650 85 C 700 80, 725 45, 750 38";
+  const areaD = `${pathD} L 750 270 L 30 270 Z`;
+  const pathLen = 880;
+  const headX = interpolate(prog, [0, 1], [30, 750], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const headY = interpolate(prog, [0, 0.35, 0.65, 1], [250, 190, 115, 38], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+
+  return (
+    <div
+      style={{
+        width: "100%",
+        maxWidth: isPortrait ? 860 : 980,
+        padding: isPortrait ? "26px 30px" : "24px 32px",
+        borderRadius: 24,
+        backgroundColor: isLightBg ? "#ffffff" : "#111520",
+        border: `1.5px solid ${isLightBg ? "rgba(15,23,42,0.12)" : `${accentHex}44`}`,
+        boxShadow: isLightBg
+          ? "0 20px 50px rgba(15,23,42,0.12)"
+          : `0 24px 56px rgba(0,0,0,0.62), 0 0 36px ${accentHex}1c`,
+        display: "flex",
+        flexDirection: "column",
+        gap: 14,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <span
+          style={{
+            color: isLightBg ? "#334155" : "#cbd5e1",
+            fontSize: isPortrait ? 24 : 20,
+            fontWeight: 700,
+            fontFamily: "Inter, system-ui, sans-serif",
+          }}
+        >
+          {label || "Growth Trajectory"}
+        </span>
+        <span
+          style={{
+            padding: "5px 14px",
+            borderRadius: 999,
+            backgroundColor: `${accentHex}20`,
+            border: `1px solid ${accentHex}66`,
+            color: accentHex,
+            fontSize: isPortrait ? 22 : 18,
+            fontWeight: 800,
+            fontFamily: "Montserrat, Inter, system-ui, sans-serif",
+          }}
+        >
+          {metricValue || "+312%"}
+        </span>
+      </div>
+
+      <svg width="100%" viewBox={`0 0 ${w} ${h}`} style={{ overflow: "visible" }}>
+        <defs>
+          <linearGradient id="chartFillGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={accentHex} stopOpacity="0.32" />
+            <stop offset="100%" stopColor={accentHex} stopOpacity="0.0" />
+          </linearGradient>
+        </defs>
+        {[70, 140, 210].map((y) => (
+          <line
+            key={y}
+            x1="20"
+            y1={y}
+            x2={w - 20}
+            y2={y}
+            stroke={isLightBg ? "rgba(15,23,42,0.08)" : "rgba(255,255,255,0.07)"}
+            strokeDasharray="6 8"
+          />
+        ))}
+        <path d={areaD} fill="url(#chartFillGrad)" opacity={prog} />
+        <path
+          d={pathD}
+          fill="none"
+          stroke={accentHex}
+          strokeWidth="7"
+          strokeLinecap="round"
+          strokeDasharray={pathLen}
+          strokeDashoffset={pathLen * (1 - prog)}
+          style={{ filter: `drop-shadow(0 0 10px ${accentHex}99)` }}
+        />
+        <circle
+          cx={headX}
+          cy={headY}
+          r="18"
+          fill={accentHex}
+          opacity={0.25 * prog}
+        />
+        <circle
+          cx={headX}
+          cy={headY}
+          r="9"
+          fill="#ffffff"
+          stroke={accentHex}
+          strokeWidth="5"
+          opacity={prog}
+        />
+      </svg>
+    </div>
+  );
+};
+
 const MotionSceneCard: React.FC<{
   scene: FacelessScene;
   styleSheet: VideoStyleSheet;
@@ -424,6 +580,7 @@ const MotionSceneCard: React.FC<{
 
   const accent = styleSheet.accentHex || "#3b82f6";
   const primary = styleSheet.primaryHex || "#f8fafc";
+  const isLightBg = isLightColor(styleSheet.backgroundHex || "#05060a");
   const highlightMode = styleSheet.highlightMode || "glow";
   const isSelectionBox = highlightMode === "selection-box";
 
@@ -432,6 +589,12 @@ const MotionSceneCard: React.FC<{
   const padX = isPortrait ? 68 : 110;
   // Lift content cleanly when the bottom-right 2D avatar presenter is enabled
   const paddingBottom = showAvatar ? (isPortrait ? 310 : 90) : 0;
+
+  // Continuous smooth camera push-in so scenes never feel static after landing
+  const cameraDriftScale = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.0, 1.045], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
 
   // Slow smooth Ken Burns zoom/pan motion for realistic scene imagery
   const kbScale = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.0, 1.12], {
@@ -459,13 +622,15 @@ const MotionSceneCard: React.FC<{
               width: "100%",
               height: "100%",
               objectFit: "cover",
-              opacity: 0.34,
+              opacity: isLightBg ? 0.14 : 0.34,
               transform: `scale(${kbScale}) translateX(${kbX}px)`,
             }}
           />
           <AbsoluteFill
             style={{
-              background: `linear-gradient(180deg, rgba(5,6,10,0.68) 0%, rgba(5,6,10,0.45) 45%, rgba(5,6,10,0.88) 100%)`,
+              background: isLightBg
+                ? "linear-gradient(180deg, rgba(247,245,239,0.82) 0%, rgba(247,245,239,0.68) 45%, rgba(247,245,239,0.92) 100%)"
+                : "linear-gradient(180deg, rgba(5,6,10,0.68) 0%, rgba(5,6,10,0.45) 45%, rgba(5,6,10,0.88) 100%)",
             }}
           />
         </AbsoluteFill>
@@ -481,7 +646,7 @@ const MotionSceneCard: React.FC<{
           paddingRight: padX,
           paddingBottom,
           textAlign: "center",
-          transform: `translateY(${translateY}px) scale(${scale})`,
+          transform: `translateY(${translateY}px) scale(${scale * cameraDriftScale})`,
         }}
       >
       {/* Eyebrow Badge */}
@@ -492,7 +657,7 @@ const MotionSceneCard: React.FC<{
             alignItems: "center",
             padding: isPortrait ? "9px 22px" : "7px 18px",
             borderRadius: 999,
-            backgroundColor: `${accent}20`,
+            backgroundColor: `${accent}${isLightBg ? "14" : "20"}`,
             border: `1.5px solid ${accent}80`,
             color: accent,
             fontSize: isPortrait ? 20 : 16,
@@ -507,7 +672,7 @@ const MotionSceneCard: React.FC<{
         </div>
       )}
 
-      {/* Headline */}
+      {/* Headline (staggered word-by-word spring choreography) */}
       <h1
         style={{
           margin: 0,
@@ -515,7 +680,7 @@ const MotionSceneCard: React.FC<{
           fontSize:
             scene.sceneType === "quote"
               ? Math.round(headlineSize * 0.8)
-              : scene.sceneType === "stat" || scene.sceneType === "gauge"
+              : scene.sceneType === "stat" || scene.sceneType === "gauge" || scene.sceneType === "chart"
                 ? Math.round(headlineSize * 0.72)
                 : headlineSize,
           fontWeight: isSelectionBox ? 700 : 900,
@@ -524,14 +689,23 @@ const MotionSceneCard: React.FC<{
           textTransform: isSelectionBox || scene.sceneType === "quote" ? "none" : "uppercase",
           fontStyle: scene.sceneType === "quote" ? "italic" : "normal",
           fontFamily: "Inter, Montserrat, system-ui, sans-serif",
-          textShadow: "0 8px 30px rgba(0,0,0,0.6)",
+          textShadow: isLightBg ? "none" : "0 8px 30px rgba(0,0,0,0.6)",
           maxWidth: isPortrait ? 920 : 1380,
-          marginBottom: scene.sceneType === "stat" || scene.sceneType === "gauge" ? 30 : 0,
+          marginBottom: scene.sceneType === "stat" || scene.sceneType === "gauge" || scene.sceneType === "chart" ? 30 : 0,
         }}
       >
         {scene.sceneType === "quote"
           ? `“${scene.headline}”`
-          : renderHighlightedHeadline(scene.headline, scene.highlightWord, accent, primary, highlightMode)}
+          : renderHighlightedHeadline(
+              scene.headline,
+              scene.highlightWord,
+              accent,
+              primary,
+              highlightMode,
+              frame,
+              fps,
+              isLightBg
+            )}
       </h1>
 
       {/* Split Flip-Counter Stat Card */}
@@ -559,8 +733,21 @@ const MotionSceneCard: React.FC<{
         />
       )}
 
-      {/* Accent Bar (for non-stat / non-gauge scenes) */}
-      {scene.sceneType !== "stat" && scene.sceneType !== "gauge" && (
+      {/* Animated Glowing Growth Chart */}
+      {scene.sceneType === "chart" && (
+        <AnimatedGrowthChart
+          label={scene.metricLabel || scene.subtext}
+          metricValue={scene.metricValue}
+          accentHex={accent}
+          frame={frame}
+          fps={fps}
+          isPortrait={isPortrait}
+          isLightBg={isLightBg}
+        />
+      )}
+
+      {/* Accent Bar (for non-stat / non-gauge / non-chart scenes) */}
+      {scene.sceneType !== "stat" && scene.sceneType !== "gauge" && scene.sceneType !== "chart" && (
         <div
           style={{
             width: interpolate(enter, [0, 1], [0, isPortrait ? 140 : 130], {
@@ -779,6 +966,7 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
   const isPortrait = height > width;
   const accent = styleSheet.accentHex || "#3b82f6";
   const bg = styleSheet.backgroundHex || "#05060a";
+  const isLightBg = isLightColor(bg);
   const showAvatar = Boolean(resolvedPlan.showAvatar);
 
   const sceneTimings: Array<{ scene: FacelessScene; from: number; dur: number }> = [];
@@ -801,7 +989,9 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
       {/* Subtle architectural grid background */}
       <AbsoluteFill
         style={{
-          backgroundImage: `linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)`,
+          backgroundImage: isLightBg
+            ? "linear-gradient(rgba(15,23,42,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(15,23,42,0.06) 1px, transparent 1px)"
+            : "linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)",
           backgroundSize: "54px 54px",
         }}
       />

@@ -21,6 +21,7 @@ const SCENE_TYPE_LABELS: Record<FacelessSceneType, string> = {
   hook: "🪝 Hook",
   stat: "🔢 Flip Counter Stat",
   gauge: "🎯 Score Gauge",
+  chart: "📈 Growth Chart",
   bullets: "📝 Steps / Bullets",
   flow: "🔀 Flow Diagram",
   code: "💻 Code Block",
