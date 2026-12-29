@@ -52,6 +52,12 @@ interface SimpleStudioFlowProps {
     onVideoUploadedS3Key?: (uploaded: UploadedS3Media) => void;
   }) => void;
   onSwitchToPro?: () => void;
+  importedCloudProject?: {
+    jobId: string;
+    videoS3Key?: string;
+    videoSrc?: string;
+    aiEditPlan: AiEditPlan;
+  } | null;
 }
 
 type SetupStep = 1 | 2 | 3 | 4;
@@ -108,7 +114,9 @@ async function detectVideoMetadata(
 
 export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   onRequestExport,
+  importedCloudProject = null,
 }) => {
+  const lastImportedJobRef = useRef<string | null>(null);
   // Saved Projects State
   const [projects, setProjects] = useState<GuidedProject[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string>("");
@@ -347,6 +355,33 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
     }
     setHasHydratedProjects(true);
   }, [applyProjectToState]);
+
+  // Open a past cloud export directly into the Review screen for editing on any device
+  useEffect(() => {
+    if (!importedCloudProject || lastImportedJobRef.current === importedCloudProject.jobId) {
+      return;
+    }
+    lastImportedJobRef.current = importedCloudProject.jobId;
+    const plan = importedCloudProject.aiEditPlan;
+    setProjectName(plan.episodeTitle || `Cloud Project (${importedCloudProject.jobId})`);
+    setAiPlan(plan);
+    setAspectRatio(plan.aspectRatio || "16:9");
+    setVideoDurationSeconds(plan.videoDurationSeconds || 60);
+    setTranscript(plan.subtitles || []);
+    setIncludeSubtitles(plan.subtitlesEnabled !== false);
+    if (importedCloudProject.videoS3Key) {
+      setVideoS3Key(importedCloudProject.videoS3Key);
+      setHasCustomVideo(true);
+    }
+    if (importedCloudProject.videoSrc) {
+      setVideoUrl(importedCloudProject.videoSrc);
+      setHasCustomVideo(true);
+    }
+    if (plan.lowerThird?.name) setSpeakerName(plan.lowerThird.name);
+    if (plan.lowerThird?.role) setSpeakerRole(plan.lowerThird.role);
+    setModelUsed("Cloud Loaded");
+    setStage("review");
+  }, [importedCloudProject]);
 
   const buildCurrentProjectSnapshot = useCallback((): GuidedProject => {
     return {

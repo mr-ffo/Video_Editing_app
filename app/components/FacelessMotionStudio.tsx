@@ -29,25 +29,53 @@ const SCENE_TYPE_LABELS: Record<FacelessSceneType, string> = {
   cta: "🚀 Call To Action",
 };
 
-export const FacelessMotionStudio: React.FC = () => {
+interface FacelessMotionStudioProps {
+  initialPlan?: FacelessVideoPlan | null;
+}
+
+export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
+  initialPlan = null,
+}) => {
   const [prompt, setPrompt] = useState<string>("");
   const [audience, setAudience] = useState<string>("cloud & software engineers");
-  const [aspectRatio, setAspectRatio] = useState<AspectRatio>("9:16");
-  const [durationSeconds, setDurationSeconds] = useState<number>(30);
-  const [styleSheetId, setStyleSheetId] = useState<string>(DEFAULT_STYLE_SHEET.id);
-  const [customStyleNotes, setCustomStyleNotes] = useState<string>("");
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio>(initialPlan?.aspectRatio || "9:16");
+  const [durationSeconds, setDurationSeconds] = useState<number>(
+    initialPlan?.totalDurationSeconds ? Math.round(initialPlan.totalDurationSeconds) : 30
+  );
+  const [styleSheetId, setStyleSheetId] = useState<string>(
+    initialPlan?.styleSheet?.id || DEFAULT_STYLE_SHEET.id
+  );
+  const [customStyleNotes, setCustomStyleNotes] = useState<string>(
+    initialPlan?.styleSheet?.customNotes || ""
+  );
   const [showCustomStyle, setShowCustomStyle] = useState<boolean>(false);
-  const [enableSfx, setEnableSfx] = useState<boolean>(true);
-  const [enableMusic, setEnableMusic] = useState<boolean>(true);
-  const [enableVoiceover, setEnableVoiceover] = useState<boolean>(true);
-  const [voiceName, setVoiceName] = useState<string>("en-US-AndrewNeural");
-  const [showAvatar, setShowAvatar] = useState<boolean>(true);
+  const [enableSfx, setEnableSfx] = useState<boolean>(initialPlan?.styleSheet?.enableSfx !== false);
+  const [enableMusic, setEnableMusic] = useState<boolean>(initialPlan?.enableMusic !== false);
+  const [enableVoiceover, setEnableVoiceover] = useState<boolean>(initialPlan?.enableVoiceover !== false);
+  const [voiceName, setVoiceName] = useState<string>(initialPlan?.voiceName || "en-US-AndrewNeural");
+  const [showAvatar, setShowAvatar] = useState<boolean>(initialPlan?.showAvatar ?? true);
   const [strictScript, setStrictScript] = useState<boolean>(true);
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [modelUsed, setModelUsed] = useState<string>("");
-  const [plan, setPlan] = useState<FacelessVideoPlan | null>(null);
+  const [modelUsed, setModelUsed] = useState<string>(initialPlan ? "Cloud Loaded" : "");
+  const [plan, setPlan] = useState<FacelessVideoPlan | null>(initialPlan);
+
+  React.useEffect(() => {
+    if (!initialPlan) return;
+    setPlan(initialPlan);
+    setAspectRatio(initialPlan.aspectRatio || "9:16");
+    setStyleSheetId(initialPlan.styleSheet?.id || DEFAULT_STYLE_SHEET.id);
+    setCustomStyleNotes(initialPlan.styleSheet?.customNotes || "");
+    setEnableSfx(initialPlan.styleSheet?.enableSfx !== false);
+    setEnableMusic(initialPlan.enableMusic !== false);
+    setEnableVoiceover(initialPlan.enableVoiceover !== false);
+    if (initialPlan.voiceName) setVoiceName(initialPlan.voiceName);
+    setShowAvatar(Boolean(initialPlan.showAvatar));
+    setModelUsed("Cloud Loaded");
+    setExportState("idle");
+    setExportDownloadUrl(null);
+  }, [initialPlan]);
 
   // Cloud export state (GitHub Actions)
   const [exportState, setExportState] = useState<"idle" | "rendering" | "done" | "error">("idle");
