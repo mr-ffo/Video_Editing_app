@@ -62,6 +62,10 @@ jobs:
             exit 1
           fi
 
+      - name: Install free AI voiceover tool (edge-tts)
+        if: inputs.composition_id == 'FacelessMotionVideo'
+        run: python3 -m pip install --quiet edge-tts || true
+
       - name: Ensure Remotion headless browser
         run: npx remotion browser ensure
 

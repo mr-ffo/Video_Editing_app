@@ -433,21 +433,57 @@ const MotionSceneCard: React.FC<{
   // Lift content cleanly when the bottom-right 2D avatar presenter is enabled
   const paddingBottom = showAvatar ? (isPortrait ? 310 : 90) : 0;
 
+  // Slow smooth Ken Burns zoom/pan motion for realistic scene imagery
+  const kbScale = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.0, 1.12], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const kbX = interpolate(frame, [0, Math.max(1, durationInFrames)], [-10, 10], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
   return (
-    <AbsoluteFill
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        justifyContent: "center",
-        alignItems: "center",
-        paddingLeft: padX,
-        paddingRight: padX,
-        paddingBottom,
-        textAlign: "center",
-        opacity,
-        transform: `translateY(${translateY}px) scale(${scale})`,
-      }}
-    >
+    <AbsoluteFill style={{ opacity }}>
+      {/* Cinematic Ken Burns Visual Backdrop (when scene has an image) */}
+      {scene.imageSrc && (
+        <AbsoluteFill style={{ overflow: "hidden" }}>
+          {/* eslint-disable-next-line @remotion/warn-native-media-tag */}
+          <img
+            src={scene.imageSrc.startsWith("http") || scene.imageSrc.startsWith("data:") ? scene.imageSrc : staticFile(scene.imageSrc)}
+            alt=""
+            onError={(e) => {
+              e.currentTarget.style.display = "none";
+            }}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              opacity: 0.34,
+              transform: `scale(${kbScale}) translateX(${kbX}px)`,
+            }}
+          />
+          <AbsoluteFill
+            style={{
+              background: `linear-gradient(180deg, rgba(5,6,10,0.68) 0%, rgba(5,6,10,0.45) 45%, rgba(5,6,10,0.88) 100%)`,
+            }}
+          />
+        </AbsoluteFill>
+      )}
+
+      <AbsoluteFill
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
+          alignItems: "center",
+          paddingLeft: padX,
+          paddingRight: padX,
+          paddingBottom,
+          textAlign: "center",
+          transform: `translateY(${translateY}px) scale(${scale})`,
+        }}
+      >
       {/* Eyebrow Badge */}
       {scene.eyebrow && (
         <div
@@ -723,6 +759,7 @@ const MotionSceneCard: React.FC<{
           })}
         </div>
       )}
+      </AbsoluteFill>
     </AbsoluteFill>
   );
 };
@@ -796,7 +833,16 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
         }}
       />
 
-      {/* Scenes & Synced Sound Effects */}
+      {/* Looping Ambient Tech Background Music */}
+      {resolvedPlan.enableMusic !== false && (
+        <Audio
+          src={staticFile("sfx/bg-music.wav")}
+          volume={Math.min(0.35, resolvedPlan.musicVolume ?? 0.14)}
+          loop
+        />
+      )}
+
+      {/* Scenes, AI Voiceover Narration & Synced Sound Effects */}
       {sceneTimings.map(({ scene, from, dur }, idx) => (
         <Sequence
           key={scene.id || `fm-scene-${idx}`}
@@ -811,6 +857,16 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
             isPortrait={isPortrait}
             showAvatar={showAvatar}
           />
+          {scene.voiceoverSrc && (
+            <Audio
+              src={
+                scene.voiceoverSrc.startsWith("http") || scene.voiceoverSrc.startsWith("data:")
+                  ? scene.voiceoverSrc
+                  : staticFile(scene.voiceoverSrc)
+              }
+              volume={1}
+            />
+          )}
           {styleSheet.enableSfx !== false && scene.sfx !== "none" && (
             <Audio
               src={staticFile(`sfx/${scene.sfx || "whoosh"}.wav`)}

@@ -35,13 +35,25 @@ const VALID_SCENE_TYPES: FacelessSceneType[] = [
 
 const VALID_SFX: FacelessSfxKind[] = ["impact", "whoosh", "pop", "none"];
 
+function buildFreeVisualUrl(prompt: string, aspectRatio: AspectRatio, seed: number): string {
+  const w = aspectRatio === "16:9" ? 1280 : aspectRatio === "1:1" ? 1024 : 768;
+  const h = aspectRatio === "9:16" ? 1024 : aspectRatio === "1:1" ? 1024 : 720;
+  const clean = encodeURIComponent(
+    `${prompt.trim()}, dark moody cinematic lighting, ultra clean modern editorial photography, sharp focus, no text, no watermark`
+  );
+  return `https://image.pollinations.ai/prompt/${clean}?width=${w}&height=${h}&seed=${seed}&nologo=true`;
+}
+
 function sanitizeFacelessPlan(
   raw: Record<string, unknown>,
   aspectRatio: AspectRatio,
   styleSheetId: string,
   customStyleNotes?: string,
   enableSfx: boolean = true,
-  showAvatar: boolean = false
+  showAvatar: boolean = false,
+  enableMusic: boolean = true,
+  enableVoiceover: boolean = true,
+  voiceName: string = "en-US-AndrewNeural"
 ): FacelessVideoPlan {
   const baseStyle = getStyleSheetById(styleSheetId);
   const styleSheet = {
@@ -68,21 +80,37 @@ function sanitizeFacelessPlan(
             ? "whoosh"
             : "pop";
       const dur = Number(s.durationSeconds);
-      const durationSeconds = Number.isFinite(dur) ? Math.min(10, Math.max(2, dur)) : 3.5;
+      const durationSeconds = Number.isFinite(dur) ? Math.min(12, Math.max(2.5, dur)) : 4.0;
+      const headline =
+        typeof s.headline === "string" && s.headline.trim()
+          ? s.headline.trim().slice(0, 90)
+          : `Scene ${idx + 1}`;
+      const subtext =
+        typeof s.subtext === "string" && s.subtext.trim()
+          ? s.subtext.trim().slice(0, 160)
+          : undefined;
+      const narration =
+        typeof s.narration === "string" && s.narration.trim()
+          ? s.narration.trim().slice(0, 260)
+          : [headline, subtext].filter(Boolean).join(". ");
+      const visualPrompt =
+        typeof s.visualPrompt === "string" && s.visualPrompt.trim()
+          ? s.visualPrompt.trim().slice(0, 200)
+          : headline;
 
       return {
         id: `fm-${idx + 1}`,
         sceneType,
         eyebrow: typeof s.eyebrow === "string" && s.eyebrow.trim() ? s.eyebrow.trim().slice(0, 40) : undefined,
-        headline:
-          typeof s.headline === "string" && s.headline.trim()
-            ? s.headline.trim().slice(0, 90)
-            : `Scene ${idx + 1}`,
-        subtext: typeof s.subtext === "string" && s.subtext.trim() ? s.subtext.trim().slice(0, 160) : undefined,
+        headline,
+        subtext,
         highlightWord:
           typeof s.highlightWord === "string" && s.highlightWord.trim()
             ? s.highlightWord.trim().slice(0, 28)
             : undefined,
+        narration,
+        visualPrompt,
+        imageSrc: buildFreeVisualUrl(visualPrompt, aspectRatio, 100 + idx * 17),
         items: Array.isArray(s.items)
           ? s.items.map((x) => String(x).trim()).filter(Boolean).slice(0, 5)
           : undefined,
@@ -113,6 +141,9 @@ function sanitizeFacelessPlan(
       eyebrow: "KEY INSIGHT",
       headline: String(raw.title || "Watch This"),
       subtext: String(raw.summary || "Created with Syntax Ops Studio"),
+      narration: String(raw.title || "Watch this quick breakdown."),
+      visualPrompt: String(raw.title || "modern technology abstract dark lighting"),
+      imageSrc: buildFreeVisualUrl(String(raw.title || "modern technology dark"), aspectRatio, 101),
       durationSeconds: 4,
       sfx: "impact" as const,
     },
@@ -129,6 +160,10 @@ function sanitizeFacelessPlan(
     totalDurationSeconds,
     styleSheet,
     showAvatar,
+    enableMusic,
+    musicVolume: 0.12,
+    enableVoiceover,
+    voiceName,
     scenes: safeScenes,
   };
 }
@@ -155,6 +190,9 @@ export async function POST(request: Request) {
       customStyleNotes?: unknown;
       enableSfx?: unknown;
       showAvatar?: unknown;
+      enableMusic?: unknown;
+      enableVoiceover?: unknown;
+      voiceName?: unknown;
     };
     try {
       body = await request.json();
@@ -180,12 +218,18 @@ export async function POST(request: Request) {
       typeof body.customStyleNotes === "string" ? body.customStyleNotes.trim() : undefined;
     const enableSfx = body.enableSfx !== false;
     const showAvatar = Boolean(body.showAvatar);
+    const enableMusic = body.enableMusic !== false;
+    const enableVoiceover = body.enableVoiceover !== false;
+    const voiceName =
+      typeof body.voiceName === "string" && body.voiceName.trim()
+        ? body.voiceName.trim()
+        : "en-US-AndrewNeural";
 
     const styleSheet = getStyleSheetById(styleSheetId);
     const styleGuideText = formatStyleSheetForPrompt(styleSheet, customStyleNotes);
     const sceneCount = Math.min(10, Math.max(4, Math.round(targetDuration / 4)));
 
-    const geminiPrompt = `You are a world-class motion graphics director creating a high-retention FACELESS animated video (no camera/presenter footage — pure kinetic typography, stats, step cards, flow diagrams, and code snippets).
+    const geminiPrompt = `You are a world-class motion graphics director creating a high-retention FACELESS animated video (kinetic typography, realistic cinematic imagery, stats, gauges, step cards, flow diagrams, and code snippets).
 
 VIDEO BRIEF:
 - Topic / Script: "${prompt}"
@@ -197,13 +241,14 @@ ${styleGuideText}
 
 RULES:
 1. Return STRICT JSON only (no markdown fences, no commentary).
-2. Create ${sceneCount} visually varied scenes whose "durationSeconds" sum to roughly ${targetDuration} seconds (each scene 2.5 to 5.5s).
+2. Create ${sceneCount} visually varied scenes whose "durationSeconds" sum to roughly ${targetDuration} seconds (each scene 3.0 to 6.0s).
 3. First scene MUST be sceneType "hook" with a scroll-stopping headline (max 6 words).
 4. Last scene MUST be sceneType "cta" with a punchy call to action.
-5. Mix scene types for visual variety: "hook", "stat" (only real/general numbers or leave unverified numbers out), "bullets", "flow", "code" (when technical), "quote".
+5. Mix scene types for visual variety: "hook", "stat", "gauge", "bullets", "flow", "code", "quote".
 6. Pick 1 strong "highlightWord" that appears verbatim inside "headline".
-7. Keep every line short and easily readable on a phone screen.
-8. Assign fitting "sfx": "impact" (hook/cta/dramatic), "whoosh" (stat/flow), or "pop" (bullets/code).
+7. Write a natural, energetic spoken "narration" sentence for EACH scene (1 short sentence that matches durationSeconds when spoken aloud by a voiceover artist).
+8. Write a vivid photorealistic "visualPrompt" for EACH scene describing a dark, modern, cinematic photo/illustration matching the scene topic (no text inside the image).
+9. Assign fitting "sfx": "impact" (hook/cta), "whoosh" (stat/flow/gauge), or "pop" (bullets/code).
 
 JSON SCHEMA:
 {
@@ -216,41 +261,34 @@ JSON SCHEMA:
       "headline": "Stop Doing This Mistake",
       "highlightWord": "Mistake",
       "subtext": "One punchy supporting line",
-      "durationSeconds": 3.5,
+      "narration": "Most engineers make this exact mistake and waste hours every week.",
+      "visualPrompt": "software engineer working late at dark sleek desk with glowing blue monitors",
+      "durationSeconds": 4.0,
       "sfx": "impact"
     },
     {
-      "sceneType": "bullets",
-      "eyebrow": "3 STEPS",
-      "headline": "How It Works",
-      "items": ["Step one", "Step two", "Step three"],
-      "durationSeconds": 4.5,
-      "sfx": "pop"
-    },
-    {
-      "sceneType": "flow",
-      "eyebrow": "WORKFLOW",
-      "headline": "From Idea To Export",
-      "items": ["Prompt", "Animate", "Export MP4"],
+      "sceneType": "gauge",
+      "eyebrow": "RETENTION SCORE",
+      "headline": "Boost Your Reach",
+      "highlightWord": "Reach",
+      "metricValue": "92",
+      "scoreMax": 100,
+      "metricLabel": "Average retention with visual storytelling",
+      "narration": "Switching to visual motion scenes pushes viewer retention way higher.",
+      "visualPrompt": "abstract glowing neon data dashboard floating in dark minimalist room",
       "durationSeconds": 4.0,
       "sfx": "whoosh"
     },
     {
       "sceneType": "stat",
-      "eyebrow": "IMPACT",
-      "headline": "Save Hours Weekly",
-      "metricValue": "10x",
-      "metricLabel": "Faster content creation",
-      "durationSeconds": 3.5,
-      "sfx": "whoosh"
-    },
-    {
-      "sceneType": "code",
-      "eyebrow": "COMMAND",
-      "headline": "Run It In One Line",
-      "codeLines": ["# deploy safely", "npm run build", "git push origin main"],
+      "eyebrow": "COST PER VIDEO",
+      "headline": "Cut Cloud Waste",
+      "metricValue": "$0",
+      "metricLabel": "Free cloud rendering",
+      "narration": "Best part? You can render everything in the cloud for zero dollars.",
+      "visualPrompt": "modern minimalist cloud server rack illuminated with soft blue LED lights",
       "durationSeconds": 4.0,
-      "sfx": "pop"
+      "sfx": "whoosh"
     },
     {
       "sceneType": "cta",
@@ -258,6 +296,8 @@ JSON SCHEMA:
       "headline": "Try It Today",
       "highlightWord": "Today",
       "subtext": "Save this for your next project.",
+      "narration": "Save this video and build your first automated clip today.",
+      "visualPrompt": "futuristic sleek creator studio desk with microphone and soft rim lighting",
       "durationSeconds": 3.5,
       "sfx": "impact"
     }
@@ -301,7 +341,10 @@ JSON SCHEMA:
           styleSheetId,
           customStyleNotes,
           enableSfx,
-          showAvatar
+          showAvatar,
+          enableMusic,
+          enableVoiceover,
+          voiceName
         );
 
         return NextResponse.json({ success: true, plan, modelUsed: model });

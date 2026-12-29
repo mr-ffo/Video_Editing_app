@@ -196,6 +196,78 @@ async function prepare() {
     }
   }
 
+  // Prepare FacelessMotionVideo assets: cache scene images locally & generate free neural voiceover (edge-tts)
+  if (inputProps.plan && Array.isArray(inputProps.plan.scenes)) {
+    const { execFileSync } = await import("node:child_process");
+    const plan = inputProps.plan;
+    const voiceName = typeof plan.voiceName === "string" && plan.voiceName.trim()
+      ? plan.voiceName.trim()
+      : "en-US-AndrewNeural";
+    const wantVoiceover = plan.enableVoiceover !== false;
+
+    for (let i = 0; i < plan.scenes.length; i++) {
+      const scene = plan.scenes[i];
+      if (!scene) continue;
+
+      // 1. Download remote scene image locally (avoids frame render latency/timeouts)
+      if (typeof scene.imageSrc === "string" && scene.imageSrc.startsWith("http")) {
+        try {
+          const imgRes = await fetch(scene.imageSrc, { signal: AbortSignal.timeout(25000) });
+          if (imgRes.ok) {
+            const arr = await imgRes.arrayBuffer();
+            if (arr.byteLength > 2000) {
+              const imgFile = `scene-img-${i}.jpg`;
+              fs.writeFileSync(path.join(assetsDir, imgFile), Buffer.from(arr));
+              scene.imageSrc = `gh-assets/${imgFile}`;
+              console.log(`Cached scene image[${i}] (${(arr.byteLength / 1024).toFixed(1)} KB)`);
+            }
+          } else {
+            scene.imageSrc = undefined;
+          }
+        } catch (imgErr) {
+          console.warn(`Skipping scene image[${i}]:`, imgErr instanceof Error ? imgErr.message : String(imgErr));
+          scene.imageSrc = undefined;
+        }
+      }
+
+      // 2. Generate free realistic neural voiceover MP3 with edge-tts & auto-fit duration
+      if (wantVoiceover && typeof scene.narration === "string" && scene.narration.trim()) {
+        const voFile = `scene-vo-${i}.mp3`;
+        const voPath = path.join(assetsDir, voFile);
+        try {
+          execFileSync(
+            "python3",
+            ["-m", "edge_tts", "--voice", voiceName, "--text", scene.narration.trim(), "--write-media", voPath],
+            { stdio: "pipe", timeout: 30000 }
+          );
+          if (fs.existsSync(voPath) && fs.statSync(voPath).size > 500) {
+            scene.voiceoverSrc = `gh-assets/${voFile}`;
+            try {
+              const durOut = execFileSync(
+                "ffprobe",
+                ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", voPath],
+                { encoding: "utf-8", stdio: "pipe" }
+              ).trim();
+              const audioSec = parseFloat(durOut);
+              if (Number.isFinite(audioSec) && audioSec > 0.5) {
+                scene.durationSeconds = Number(Math.max(Number(scene.durationSeconds) || 3, audioSec + 0.45).toFixed(1));
+              }
+            } catch {
+              // keep planned duration if ffprobe isn't present
+            }
+            console.log(`Generated voiceover[${i}] (${voiceName}) -> ${scene.durationSeconds}s`);
+          }
+        } catch (voErr) {
+          console.warn(`Voiceover skipped for scene[${i}]:`, voErr instanceof Error ? voErr.message : String(voErr));
+        }
+      }
+    }
+
+    plan.totalDurationSeconds = Number(
+      plan.scenes.reduce((acc, s) => acc + Math.max(1.5, Number(s.durationSeconds) || 3.5), 0).toFixed(1)
+    );
+  }
+
   fs.mkdirSync(path.resolve("tmp-render"), { recursive: true });
   fs.writeFileSync(
     path.resolve("tmp-render/props.resolved.json"),

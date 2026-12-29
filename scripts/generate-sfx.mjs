@@ -105,6 +105,55 @@ function generateImpact() {
   return samples;
 }
 
+// 4. Seamless Warm Ambient Tech Background Music Loop (~12s, gentle & copyright-free)
+function generateBgMusic() {
+  const duration = 12.0;
+  const total = Math.floor(SAMPLE_RATE * duration);
+  const samples = new Float32Array(total);
+  // Soft modern minor-7th chord progression: Am9 -> Fmaj7 -> Cmaj7 -> G6 (3s each)
+  const chords = [
+    [110.0, 164.81, 196.0, 246.94, 329.63], // Am9
+    [87.31, 130.81, 164.81, 220.0, 261.63], // Fmaj7
+    [130.81, 164.81, 196.0, 246.94, 329.63], // Cmaj7
+    [98.0, 146.83, 196.0, 246.94, 293.66], // G6
+  ];
+
+  let lp = 0;
+  for (let i = 0; i < total; i++) {
+    const t = i / SAMPLE_RATE;
+    const chordIdx = Math.floor(t / 3.0) % chords.length;
+    const localT = t % 3.0;
+    const freqs = chords[chordIdx];
+
+    // Smooth crossfade envelope per chord
+    const chordEnv =
+      Math.min(1, localT / 0.35) * Math.min(1, (3.0 - localT) / 0.45);
+
+    let pad = 0;
+    for (let j = 0; j < freqs.length; j++) {
+      const f = freqs[j];
+      const detune = j % 2 === 0 ? 1.0018 : 0.9982;
+      pad += Math.sin(2 * Math.PI * f * t) * 0.16;
+      pad += Math.sin(2 * Math.PI * f * detune * t) * 0.08;
+    }
+
+    // Subtle soft rhythmic pulse (120 BPM eighth-note shimmer)
+    const beatPhase = (t * 2.0) % 1.0;
+    const pulseEnv = Math.exp(-beatPhase * 6.0);
+    const subBass = Math.sin(2 * Math.PI * (freqs[0] * 0.5) * t) * pulseEnv * 0.16;
+
+    // Gentle low-pass smoothing so it sits warmly under speech
+    const raw = (pad * chordEnv + subBass) * 0.42;
+    lp += 0.08 * (raw - lp);
+
+    // Master loop fade at edges for click-free looping
+    const edgeFade = Math.min(1, t / 0.25) * Math.min(1, (duration - t) / 0.25);
+    samples[i] = lp * edgeFade;
+  }
+  return samples;
+}
+
 writeWav(path.resolve("public/sfx/pop.wav"), generatePop());
 writeWav(path.resolve("public/sfx/whoosh.wav"), generateWhoosh());
 writeWav(path.resolve("public/sfx/impact.wav"), generateImpact());
+writeWav(path.resolve("public/sfx/bg-music.wav"), generateBgMusic());

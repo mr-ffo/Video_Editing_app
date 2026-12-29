@@ -51,6 +51,10 @@ export interface FacelessScene {
   headline: string;
   subtext?: string;
   highlightWord?: string;
+  narration?: string;
+  voiceoverSrc?: string;
+  visualPrompt?: string;
+  imageSrc?: string;
   items?: string[];
   metricValue?: string;
   metricLabel?: string;
@@ -67,5 +71,9 @@ export interface FacelessVideoPlan {
   totalDurationSeconds: number;
   styleSheet: VideoStyleSheet;
   showAvatar?: boolean;
+  enableMusic?: boolean;
+  musicVolume?: number;
+  enableVoiceover?: boolean;
+  voiceName?: string;
   scenes: FacelessScene[];
 }

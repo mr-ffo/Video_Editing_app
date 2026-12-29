@@ -37,6 +37,9 @@ export const FacelessMotionStudio: React.FC = () => {
   const [customStyleNotes, setCustomStyleNotes] = useState<string>("");
   const [showCustomStyle, setShowCustomStyle] = useState<boolean>(false);
   const [enableSfx, setEnableSfx] = useState<boolean>(true);
+  const [enableMusic, setEnableMusic] = useState<boolean>(true);
+  const [enableVoiceover, setEnableVoiceover] = useState<boolean>(true);
+  const [voiceName, setVoiceName] = useState<string>("en-US-AndrewNeural");
   const [showAvatar, setShowAvatar] = useState<boolean>(true);
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
@@ -84,6 +87,9 @@ export const FacelessMotionStudio: React.FC = () => {
           styleSheetId,
           customStyleNotes: customStyleNotes.trim() || undefined,
           enableSfx,
+          enableMusic,
+          enableVoiceover,
+          voiceName,
           showAvatar,
         }),
       });
@@ -357,6 +363,54 @@ export const FacelessMotionStudio: React.FC = () => {
             <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
               <input
                 type="checkbox"
+                checked={enableMusic}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setEnableMusic(next);
+                  if (plan) setPlan({ ...plan, enableMusic: next });
+                }}
+                className="accent-cyan-400"
+              />
+              <span>🎵 Background Music Loop (royalty-free)</span>
+            </label>
+
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enableVoiceover}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setEnableVoiceover(next);
+                    if (plan) setPlan({ ...plan, enableVoiceover: next });
+                  }}
+                  className="accent-emerald-400"
+                />
+                <span>🎙️ Free AI Voiceover (added on MP4 export)</span>
+              </label>
+              {enableVoiceover && (
+                <select
+                  value={voiceName}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setVoiceName(next);
+                    if (plan) setPlan({ ...plan, voiceName: next });
+                  }}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] text-white outline-none"
+                >
+                  <option value="en-US-AndrewNeural">Andrew (US Male — Crisp)</option>
+                  <option value="en-US-AvaNeural">Ava (US Female — Warm)</option>
+                  <option value="en-NG-AbeoNeural">Abeo (Nigerian Male)</option>
+                  <option value="en-NG-EzinneNeural">Ezinne (Nigerian Female)</option>
+                  <option value="en-GB-RyanNeural">Ryan (UK Male)</option>
+                  <option value="en-GB-SoniaNeural">Sonia (UK Female)</option>
+                </select>
+              )}
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
                 checked={showAvatar}
                 onChange={(e) => {
                   const next = e.target.checked;
@@ -616,6 +670,14 @@ export const FacelessMotionStudio: React.FC = () => {
                     onChange={(e) => updateScene(scene.id, { subtext: e.target.value })}
                     placeholder="Supporting subtext (optional)"
                     className="w-full rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-1 text-[11px] text-slate-300 outline-none focus:border-indigo-400"
+                  />
+
+                  <textarea
+                    rows={2}
+                    value={scene.narration || ""}
+                    onChange={(e) => updateScene(scene.id, { narration: e.target.value })}
+                    placeholder="🎙️ Spoken AI voiceover script for this scene..."
+                    className="w-full rounded-lg border border-emerald-500/25 bg-emerald-950/15 px-2.5 py-1 text-[11px] text-emerald-100 placeholder:text-slate-500 outline-none focus:border-emerald-400"
                   />
 
                   {(scene.sceneType === "bullets" || scene.sceneType === "flow") && (
