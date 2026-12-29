@@ -64,7 +64,7 @@ function sanitizeFacelessPlan(
 
   const rawScenes = Array.isArray(raw.scenes) ? raw.scenes : [];
   const scenes: FacelessScene[] = rawScenes
-    .slice(0, 12)
+    .slice(0, 50)
     .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === "object"))
     .map((s, idx) => {
       const sceneType = VALID_SCENE_TYPES.includes(s.sceneType as FacelessSceneType)
@@ -80,7 +80,7 @@ function sanitizeFacelessPlan(
             ? "whoosh"
             : "pop";
       const dur = Number(s.durationSeconds);
-      const durationSeconds = Number.isFinite(dur) ? Math.min(12, Math.max(2.5, dur)) : 4.0;
+      const durationSeconds = Number.isFinite(dur) ? Math.min(18, Math.max(2.5, dur)) : 5.0;
       const headline =
         typeof s.headline === "string" && s.headline.trim()
           ? s.headline.trim().slice(0, 90)
@@ -209,7 +209,7 @@ export async function POST(request: Request) {
     }
 
     const audience = typeof body.audience === "string" ? body.audience.trim() : "tech & cloud learners";
-    const targetDuration = Math.min(90, Math.max(12, Number(body.durationSeconds) || 30));
+    const targetDuration = Math.min(300, Math.max(12, Number(body.durationSeconds) || 30));
     const aspectRatio: AspectRatio =
       body.aspectRatio === "16:9" || body.aspectRatio === "1:1" ? body.aspectRatio : "9:16";
     const styleSheetId =
@@ -227,7 +227,10 @@ export async function POST(request: Request) {
 
     const styleSheet = getStyleSheetById(styleSheetId);
     const styleGuideText = formatStyleSheetForPrompt(styleSheet, customStyleNotes);
-    const sceneCount = Math.min(10, Math.max(4, Math.round(targetDuration / 4)));
+    const sceneCount =
+      targetDuration <= 60
+        ? Math.min(14, Math.max(4, Math.round(targetDuration / 4)))
+        : Math.min(40, Math.max(12, Math.round(targetDuration / 7.5)));
 
     const geminiPrompt = `You are a world-class motion graphics director creating a high-retention FACELESS animated video (kinetic typography, realistic cinematic imagery, stats, gauges, step cards, flow diagrams, and code snippets).
 
@@ -317,7 +320,7 @@ JSON SCHEMA:
               responseMimeType: "application/json",
             },
           },
-          45000
+          58000
         );
 
         if (res.status < 200 || res.status >= 300) {

@@ -341,7 +341,11 @@ export const FacelessMotionStudio: React.FC = () => {
                   <option value={15}>15 seconds</option>
                   <option value={30}>30 seconds</option>
                   <option value={45}>45 seconds</option>
-                  <option value={60}>60 seconds</option>
+                  <option value={60}>1 minute (60s)</option>
+                  <option value={120}>2 minutes</option>
+                  <option value={180}>3 minutes</option>
+                  <option value={240}>4 minutes</option>
+                  <option value={300}>5 minutes</option>
                 </select>
               </div>
             </div>
