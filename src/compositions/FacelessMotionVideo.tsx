@@ -10,6 +10,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { FacelessAvatarPresenter } from "../components/video/FacelessAvatarPresenter";
+import { KineticWordStack, ScrambleText } from "../components/templates";
 import { DEFAULT_STYLE_SHEET } from "../data/styleSheetPresets";
 import type { FacelessScene, FacelessVideoPlan, VideoStyleSheet } from "../types/styleSheet";
 
@@ -605,6 +606,39 @@ const MotionSceneCard: React.FC<{
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
+
+  if (scene.sceneType === "kinetic") {
+    const words =
+      scene.items && scene.items.length > 0
+        ? scene.items.slice(0, 5)
+        : scene.headline.split(/\s+/).filter(Boolean).slice(0, 5);
+    return (
+      <AbsoluteFill style={{ opacity }}>
+        <KineticWordStack
+          backgroundColor="transparent"
+          accentColor={accent}
+          textColor={isLightBg ? "#0f172a" : "#f8fafc"}
+          words={words.length > 0 ? words : ["BUILD", "NOW"]}
+        />
+      </AbsoluteFill>
+    );
+  }
+
+  if (scene.sceneType === "scramble") {
+    return (
+      <AbsoluteFill style={{ opacity }}>
+        <ScrambleText
+          text={(scene.highlightWord || scene.headline || "READY").slice(0, 22).toUpperCase()}
+          label={(scene.eyebrow || "DECRYPTING").toUpperCase()}
+          background="transparent"
+          textColor={accent}
+          labelColor={isLightBg ? "#334155" : "#94a3b8"}
+          scrambleDuration={Math.min(55, Math.max(24, Math.round(durationInFrames * 0.55)))}
+          charset="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%&*"
+        />
+      </AbsoluteFill>
+    );
+  }
 
   return (
     <AbsoluteFill style={{ opacity }}>

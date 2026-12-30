@@ -27,6 +27,8 @@ const SCENE_TYPE_LABELS: Record<FacelessSceneType, string> = {
   code: "💻 Code Block",
   quote: "💬 Quote",
   cta: "🚀 Call To Action",
+  kinetic: "⚡ Kinetic Word Stack",
+  scramble: "🔐 Cyber Decrypt Text",
 };
 
 interface StockMediaResult {

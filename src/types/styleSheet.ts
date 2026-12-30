@@ -45,7 +45,9 @@ export type FacelessSceneType =
   | "flow"
   | "code"
   | "quote"
-  | "cta";
+  | "cta"
+  | "kinetic"
+  | "scramble";
 
 export type FacelessSfxKind = "impact" | "whoosh" | "pop" | "none";
 
