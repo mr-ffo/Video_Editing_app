@@ -29,6 +29,18 @@ const SCENE_TYPE_LABELS: Record<FacelessSceneType, string> = {
   cta: "🚀 Call To Action",
 };
 
+interface StockMediaResult {
+  id: string;
+  provider: "pexels" | "pixabay";
+  kind: "image" | "video";
+  title: string;
+  thumbUrl: string;
+  mediaUrl: string;
+  width?: number;
+  height?: number;
+  durationSeconds?: number;
+}
+
 interface FacelessMotionStudioProps {
   initialPlan?: FacelessVideoPlan | null;
 }
@@ -56,6 +68,16 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
   const [showAvatar, setShowAvatar] = useState<boolean>(initialPlan?.showAvatar ?? true);
   const [strictScript, setStrictScript] = useState<boolean>(true);
   const [approvedSceneIds, setApprovedSceneIds] = useState<string[]>([]);
+
+  // Stock B-Roll picker state (Pexels / Pixabay -> S3 library)
+  const [isStockOpen, setIsStockOpen] = useState<boolean>(false);
+  const [stockTargetSceneId, setStockTargetSceneId] = useState<string | null>(null);
+  const [stockQuery, setStockQuery] = useState<string>("technology");
+  const [stockKind, setStockKind] = useState<"image" | "video">("image");
+  const [stockResults, setStockResults] = useState<StockMediaResult[]>([]);
+  const [isSearchingStock, setIsSearchingStock] = useState<boolean>(false);
+  const [stockNotice, setStockNotice] = useState<string | null>(null);
+  const [savingStockId, setSavingStockId] = useState<string | null>(null);
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -182,6 +204,85 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
       scenes: nextScenes,
       totalDurationSeconds: Number(nextScenes.reduce((a, s) => a + s.durationSeconds, 0).toFixed(1)),
     });
+  };
+
+  const handleSearchStock = async (queryOverride?: string, kindOverride?: "image" | "video") => {
+    const q = (queryOverride ?? stockQuery).trim() || "technology";
+    const kind = kindOverride ?? stockKind;
+    const ratio = plan?.aspectRatio || aspectRatio;
+    const orientation = ratio === "16:9" ? "landscape" : ratio === "1:1" ? "square" : "portrait";
+
+    setIsSearchingStock(true);
+    setStockNotice(null);
+    try {
+      const res = await fetch(
+        `/api/stock-media?q=${encodeURIComponent(q)}&kind=${encodeURIComponent(kind)}&orientation=${encodeURIComponent(orientation)}`
+      );
+      const data = await parseSafeJson(res);
+      if (!res.ok) throw new Error(data.error || "Failed to search stock media.");
+      if (data.needsApiKey) {
+        setStockResults([]);
+        setStockNotice(
+          String(
+            data.message ||
+              "Add PEXELS_API_KEY (free at pexels.com/api) or PIXABAY_API_KEY (free at pixabay.com/api/docs) in Vercel/.env to search HD stock videos & photos."
+          )
+        );
+      } else {
+        const items = Array.isArray(data.results) ? (data.results as StockMediaResult[]) : [];
+        setStockResults(items);
+        if (items.length === 0) {
+          setStockNotice(`No ${kind} results found for "${q}". Try a broader keyword.`);
+        }
+      }
+    } catch (err) {
+      setStockNotice(err instanceof Error ? err.message : "Stock search failed.");
+      setStockResults([]);
+    } finally {
+      setIsSearchingStock(false);
+    }
+  };
+
+  const handleOpenStockModal = (sceneId: string | null, initialQuery?: string) => {
+    const nextQ = (initialQuery || stockQuery || "technology").trim().slice(0, 60);
+    setStockTargetSceneId(sceneId);
+    setStockQuery(nextQ);
+    setIsStockOpen(true);
+    void handleSearchStock(nextQ, stockKind);
+  };
+
+  const handleUseStockItem = async (item: StockMediaResult) => {
+    setSavingStockId(item.id);
+    setStockNotice(null);
+    try {
+      const res = await fetch("/api/stock-media", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mediaUrl: item.mediaUrl,
+          title: item.title,
+          kind: item.kind,
+          provider: item.provider,
+        }),
+      });
+      const data = await parseSafeJson(res);
+      if (!res.ok) throw new Error(data.error || "Failed to save stock asset to S3.");
+
+      if (stockTargetSceneId && item.kind === "image" && data.readUrl) {
+        updateScene(stockTargetSceneId, { imageSrc: String(data.readUrl) });
+        setIsStockOpen(false);
+      } else if (stockTargetSceneId && item.kind === "video") {
+        setStockNotice(
+          `Saved HD video "${item.title}" to your S3 AI Library for reuse! (Scene backgrounds currently use images — switch to Images tab to apply directly to a scene.)`
+        );
+      } else {
+        setStockNotice(`Saved "${item.title}" to your S3 AI Media Library.`);
+      }
+    } catch (err) {
+      setStockNotice(err instanceof Error ? err.message : "Failed to save asset to S3.");
+    } finally {
+      setSavingStockId(null);
+    }
   };
 
   const handleExportCloudMp4 = async () => {
@@ -639,7 +740,14 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                   {approvedSceneIds.length}/{plan.scenes.length} Approved
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleOpenStockModal(null, plan.title || "technology")}
+                  className="rounded-lg border border-cyan-500/40 bg-cyan-600/20 px-2.5 py-1 text-[11px] font-bold text-cyan-200 hover:bg-cyan-600/35 cursor-pointer"
+                >
+                  🎬 Stock B-Roll
+                </button>
                 <button
                   type="button"
                   onClick={() => setApprovedSceneIds(plan.scenes.map((s) => s.id))}
@@ -736,6 +844,19 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                         title="Swap/regenerate scene background image (0 AI tokens)"
                       >
                         🖼️ New Visual
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOpenStockModal(
+                            scene.id,
+                            scene.highlightWord || scene.eyebrow || scene.headline
+                          )
+                        }
+                        className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-amber-300 hover:border-amber-400 cursor-pointer"
+                        title="Search free Pexels/Pixabay stock B-roll & save to S3 library"
+                      >
+                        🔎 Stock
                       </button>
                       <button
                         type="button"
@@ -853,6 +974,159 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                 </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Free Stock B-Roll Picker Modal (Pexels / Pixabay -> S3 Library) */}
+      {isStockOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => setIsStockOpen(false)}
+        >
+          <div
+            className="w-full max-w-3xl max-h-[85vh] flex flex-col rounded-3xl border border-slate-700/80 bg-slate-950 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+              <div>
+                <h3 className="text-sm font-bold text-white">
+                  🎬 Free Stock B-Roll (Pexels / Pixabay → S3 Library)
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  {stockTargetSceneId
+                    ? "Pick an image to apply to this scene and save it to your S3 library for future reuse."
+                    : "Download HD stock images & videos into your S3 library for AI reuse across all devices."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsStockOpen(false)}
+                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-bold text-slate-300 hover:bg-slate-800 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="border-b border-slate-800 px-5 py-3 flex flex-wrap items-center gap-2">
+              <div className="flex rounded-xl border border-slate-700 bg-slate-900 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStockKind("image");
+                    void handleSearchStock(stockQuery, "image");
+                  }}
+                  className={`rounded-lg px-3 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
+                    stockKind === "image"
+                      ? "bg-cyan-600 text-white"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  Images
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStockKind("video");
+                    void handleSearchStock(stockQuery, "video");
+                  }}
+                  className={`rounded-lg px-3 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
+                    stockKind === "video"
+                      ? "bg-cyan-600 text-white"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  Videos
+                </button>
+              </div>
+
+              <input
+                type="text"
+                value={stockQuery}
+                onChange={(e) => setStockQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleSearchStock(stockQuery, stockKind);
+                  }
+                }}
+                placeholder="Search e.g. server rack, coding, neon city..."
+                className="flex-1 min-w-[180px] rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white outline-none focus:border-cyan-400"
+              />
+              <button
+                type="button"
+                disabled={isSearchingStock}
+                onClick={() => void handleSearchStock(stockQuery, stockKind)}
+                className="rounded-xl bg-cyan-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-50 cursor-pointer"
+              >
+                {isSearchingStock ? "Searching..." : "Search"}
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {stockNotice && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+                  {stockNotice}
+                </div>
+              )}
+
+              {isSearchingStock ? (
+                <div className="py-12 text-center text-xs text-slate-400">
+                  Searching free Pexels / Pixabay HD {stockKind}s...
+                </div>
+              ) : stockResults.length > 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                  {stockResults.map((item) => {
+                    const isSaving = savingStockId === item.id;
+                    return (
+                      <div
+                        key={item.id}
+                        className="group rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden flex flex-col"
+                      >
+                        <div className="relative aspect-video bg-black overflow-hidden">
+                          {item.thumbUrl ? (
+                            <img
+                              src={item.thumbUrl}
+                              alt={item.title}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full items-center justify-center text-[10px] text-slate-500">
+                              No preview
+                            </div>
+                          )}
+                          <span className="absolute top-1.5 left-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-bold uppercase text-cyan-300">
+                            {item.provider}
+                          </span>
+                          {item.kind === "video" && item.durationSeconds ? (
+                            <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                              {Math.round(item.durationSeconds)}s
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="p-2 flex flex-col gap-1.5 flex-1 justify-between">
+                          <p className="text-[10px] text-slate-300 line-clamp-2" title={item.title}>
+                            {item.title}
+                          </p>
+                          <button
+                            type="button"
+                            disabled={isSaving || savingStockId !== null}
+                            onClick={() => void handleUseStockItem(item)}
+                            className="w-full rounded-lg bg-emerald-600/90 hover:bg-emerald-500 px-2 py-1.5 text-[10px] font-bold text-white disabled:opacity-50 cursor-pointer"
+                          >
+                            {isSaving
+                              ? "Saving to S3..."
+                              : stockTargetSceneId && item.kind === "image"
+                                ? "Use & Save to S3"
+                                : "Save to S3"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
