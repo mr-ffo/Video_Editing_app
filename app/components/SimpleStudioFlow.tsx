@@ -2756,6 +2756,37 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                       type="button"
                       onClick={() => {
                         const subs = aiPlan.subtitles || [];
+                        if (subs.length === 0) return;
+                        const firstStart = Math.max(0, subs[0].startSeconds);
+                        const totalSpan = Math.max(
+                          subs.length * 0.6,
+                          (aiPlan.videoDurationSeconds || videoDurationSeconds || 30) - firstStart
+                        );
+                        const weights = subs.map((s) =>
+                          Math.max(1, s.text.trim().split(/\s+/).filter(Boolean).length)
+                        );
+                        const totalWeight = weights.reduce((a, b) => a + b, 0);
+                        let cursor = firstStart;
+                        const nextSubs = subs.map((s, idx) => {
+                          const share = (weights[idx] / Math.max(1, totalWeight)) * totalSpan;
+                          const start = Number(cursor.toFixed(2));
+                          cursor += share;
+                          const end = Number(
+                            Math.max(start + 0.4, idx === subs.length - 1 ? firstStart + totalSpan : cursor).toFixed(2)
+                          );
+                          return { ...s, startSeconds: start, endSeconds: end };
+                        });
+                        commitAiPlan({ ...aiPlan, subtitles: nextSubs });
+                      }}
+                      title="Space all subtitle lines proportionally across the full video duration by word count (Undo-safe)"
+                      className="rounded-md border border-white/10 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white hover:bg-white/20 cursor-pointer"
+                    >
+                      Auto-Fit All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const subs = aiPlan.subtitles || [];
                         const last = subs[subs.length - 1];
                         const start = last ? Number((last.endSeconds + 0.1).toFixed(2)) : 0;
                         const newLine: SubtitleSegment = {
