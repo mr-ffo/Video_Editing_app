@@ -63,6 +63,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
     initialPlan?.styleSheet?.customNotes || ""
   );
   const [showCustomStyle, setShowCustomStyle] = useState<boolean>(false);
+  const [showMoreOptions, setShowMoreOptions] = useState<boolean>(false);
   const [enableSfx, setEnableSfx] = useState<boolean>(initialPlan?.styleSheet?.enableSfx !== false);
   const [enableMusic, setEnableMusic] = useState<boolean>(initialPlan?.enableMusic !== false);
   const [enableVoiceover, setEnableVoiceover] = useState<boolean>(initialPlan?.enableVoiceover !== false);
@@ -360,199 +361,171 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
-      {/* Prompt & Style Sheet Builder */}
-      <div className="rounded-3xl border border-slate-800/80 bg-slate-900/65 p-5 sm:p-6 shadow-2xl space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-extrabold text-white">
-              ✨ Create a Faceless Motion Video (No Camera Needed)
+      {/* CapCut / Edits-Style Simple Creator Card */}
+      <div className="rounded-3xl border border-slate-800/80 bg-slate-900/70 p-4 sm:p-5 shadow-2xl space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-base sm:text-lg font-extrabold text-white">
+              ✨ New Video
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
-              Pick a viral Style Sheet, describe your idea, and Gemini builds animated scenes with kinetic text, flow cards, stats, code blocks, and synced sound effects.
-            </p>
+            {plan && (
+              <span
+                title={modelUsed ? `Generated with ${modelUsed}` : undefined}
+                className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300"
+              >
+                {plan.scenes.length} scenes • {plan.totalDurationSeconds}s
+              </span>
+            )}
           </div>
-          {plan && (
-            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[10px] font-bold text-emerald-300">
-              {plan.scenes.length} scenes • {plan.totalDurationSeconds}s • {modelUsed}
-            </span>
-          )}
-        </div>
 
-        {/* Reusable Style Sheet Presets */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              1. Pick a Viral Style Sheet
-            </label>
+          <div className="flex items-center rounded-xl border border-slate-700 bg-slate-950/90 p-0.5 text-[11px]">
             <button
               type="button"
-              onClick={() => setShowCustomStyle((v) => !v)}
-              className="text-[11px] font-semibold text-indigo-300 hover:underline cursor-pointer"
+              onClick={() => setStrictScript(true)}
+              className={`rounded-lg px-3 py-1 font-bold transition-colors cursor-pointer ${
+                strictScript ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
             >
-              {showCustomStyle ? "Hide Custom Style Notes" : "+ Paste Custom Style Sheet"}
+              📜 My Script
+            </button>
+            <button
+              type="button"
+              onClick={() => setStrictScript(false)}
+              className={`rounded-lg px-3 py-1 font-bold transition-colors cursor-pointer ${
+                !strictScript ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              ✨ AI Write
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {STYLE_SHEET_PRESETS.map((preset) => {
-              const active = styleSheetId === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => applyStyleLive(preset.id)}
-                  className={`rounded-2xl border p-3 text-left transition-all cursor-pointer ${
-                    active
-                      ? "border-yellow-400/70 bg-slate-800/90 shadow-lg"
-                      : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-white">
-                      {preset.emoji} {preset.name}
-                    </span>
-                    <span
-                      className="h-3.5 w-3.5 rounded-full border border-white/20"
-                      style={{ backgroundColor: preset.accentHex }}
-                    />
-                  </div>
-                  <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
-                    {preset.description}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-          {showCustomStyle && (
-            <textarea
-              value={customStyleNotes}
-              onChange={(e) => setCustomStyleNotes(e.target.value)}
-              rows={3}
-              placeholder="Paste any style sheet from Gemini / Hewly here (pacing, opening, transitions, colors, 5 rules)..."
-              className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 outline-none focus:border-indigo-400"
-            />
-          )}
         </div>
 
-        {/* Describe Topic + Options */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                2. {strictScript ? "Paste Your Exact Script (Word-for-Word)" : "Describe Your Video Topic"}
-              </label>
-              <div className="flex items-center rounded-lg border border-slate-700 bg-slate-950/80 p-0.5 text-[10px]">
+        {/* Main Script / Topic Input */}
+        <textarea
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          rows={plan ? 3 : 4}
+          placeholder={
+            strictScript
+              ? "Paste your exact script here — we'll split it into animated scenes word-for-word..."
+              : 'Describe your video idea (e.g. "3 ways AI saves startups money")...'
+          }
+          className="w-full rounded-2xl border border-slate-700/90 bg-slate-950/85 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-yellow-400 transition-colors"
+        />
+
+        {/* Swipeable Style Filter Strip (like CapCut / Instagram Edits) */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          {STYLE_SHEET_PRESETS.map((preset) => {
+            const active = styleSheetId === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyStyleLive(preset.id)}
+                className={`shrink-0 flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                  active
+                    ? "border-yellow-400 bg-slate-800 text-white shadow-md"
+                    : "border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700 hover:text-white"
+                }`}
+              >
+                <span
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ backgroundColor: preset.accentHex }}
+                />
+                <span>{preset.emoji} {preset.name}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Clean Action Bar: Format Pills • Length • Options • Generate */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Aspect Ratio Pills */}
+            <div className="flex items-center rounded-xl border border-slate-800 bg-slate-950/90 p-0.5 text-[11px]">
+              {(["9:16", "16:9", "1:1"] as AspectRatio[]).map((ratio) => (
                 <button
+                  key={ratio}
                   type="button"
-                  onClick={() => setStrictScript(true)}
-                  className={`rounded-md px-2.5 py-1 font-bold transition-colors cursor-pointer ${
-                    strictScript ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"
+                  onClick={() => setAspectRatio(ratio)}
+                  className={`rounded-lg px-2.5 py-1 font-bold transition-colors cursor-pointer ${
+                    aspectRatio === ratio
+                      ? "bg-slate-700 text-white"
+                      : "text-slate-400 hover:text-white"
                   }`}
                 >
-                  📜 Exact Script
+                  {ratio}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setStrictScript(false)}
-                  className={`rounded-md px-2.5 py-1 font-bold transition-colors cursor-pointer ${
-                    !strictScript ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  ✨ AI Write Script
-                </button>
-              </div>
+              ))}
             </div>
-            <textarea
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              rows={5}
-              placeholder={
-                strictScript
-                  ? "Paste your exact script here — Gemini will split it into animated scenes and keep every single word verbatim for the voiceover!"
-                  : 'Example: "Explain how AWS Lambda saves startups money compared to EC2 — include 3 steps and a strong hook."'
-              }
-              className="w-full rounded-2xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-yellow-400"
-            />
+
+            {/* Length Dropdown */}
+            <select
+              value={durationSeconds}
+              onChange={(e) => setDurationSeconds(Number(e.target.value))}
+              className="rounded-xl border border-slate-800 bg-slate-950/90 px-2.5 py-1.5 text-xs font-semibold text-slate-200 outline-none cursor-pointer"
+            >
+              <option value={15}>15s</option>
+              <option value={30}>30s</option>
+              <option value={45}>45s</option>
+              <option value={60}>1 min</option>
+              <option value={120}>2 min</option>
+              <option value={180}>3 min</option>
+              <option value={240}>4 min</option>
+              <option value={300}>5 min</option>
+            </select>
+
+            {/* Collapsible More Options Button */}
+            <button
+              type="button"
+              onClick={() => setShowMoreOptions((v) => !v)}
+              className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                showMoreOptions
+                  ? "border-indigo-400/60 bg-indigo-500/15 text-indigo-200"
+                  : "border-slate-800 bg-slate-950/90 text-slate-300 hover:border-slate-700"
+              }`}
+            >
+              ⚙️ Options {showMoreOptions ? "▲" : "▼"}
+            </button>
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
-            <div>
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <button
+            type="button"
+            disabled={!prompt.trim() || isGenerating}
+            onClick={handleGenerate}
+            className="w-full sm:w-auto rounded-xl bg-gradient-to-r from-yellow-400 to-amber-500 px-6 py-2.5 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/25 hover:from-yellow-300 hover:to-amber-400 disabled:opacity-50 transition-all cursor-pointer"
+          >
+            {isGenerating ? "Creating Video..." : `✨ Generate (${selectedStyle.name})`}
+          </button>
+        </div>
+
+        {/* Collapsible Advanced Options Drawer */}
+        {showMoreOptions && (
+          <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            <div className="space-y-2">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                 Audience
               </label>
               <input
                 type="text"
                 value={audience}
                 onChange={(e) => setAudience(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white outline-none focus:border-yellow-400"
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white outline-none focus:border-yellow-400"
               />
+              <button
+                type="button"
+                onClick={() => setShowCustomStyle((v) => !v)}
+                className="text-[11px] font-semibold text-indigo-300 hover:underline cursor-pointer"
+              >
+                {showCustomStyle ? "Hide Custom Style Notes" : "+ Paste Custom Style Notes"}
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Format
-                </label>
-                <select
-                  value={aspectRatio}
-                  onChange={(e) => setAspectRatio(e.target.value as AspectRatio)}
-                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none"
-                >
-                  <option value="9:16">9:16 Vertical (Reels)</option>
-                  <option value="16:9">16:9 Landscape (YouTube)</option>
-                  <option value="1:1">1:1 Square</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Length
-                </label>
-                <select
-                  value={durationSeconds}
-                  onChange={(e) => setDurationSeconds(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none"
-                >
-                  <option value={15}>15 seconds</option>
-                  <option value={30}>30 seconds</option>
-                  <option value={45}>45 seconds</option>
-                  <option value={60}>1 minute (60s)</option>
-                  <option value={120}>2 minutes</option>
-                  <option value={180}>3 minutes</option>
-                  <option value={240}>4 minutes</option>
-                  <option value={300}>5 minutes</option>
-                </select>
-              </div>
-            </div>
-
-            <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={enableSfx}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  setEnableSfx(next);
-                  applyStyleLive(styleSheetId, next);
-                }}
-                className="accent-yellow-400"
-              />
-              <span>🔊 Sync Sound Effects (impact, whoosh, pop)</span>
-            </label>
-
-            <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={enableMusic}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  setEnableMusic(next);
-                  if (plan) setPlan({ ...plan, enableMusic: next });
-                }}
-                className="accent-cyan-400"
-              />
-              <span>🎵 Background Music Loop (royalty-free)</span>
-            </label>
-
-            <div className="space-y-1.5">
-              <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+            <div className="space-y-2">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Audio & Voiceover
+              </label>
+              <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={enableVoiceover}
@@ -563,7 +536,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                   }}
                   className="accent-emerald-400"
                 />
-                <span>🎙️ Free AI Voiceover (added on MP4 export)</span>
+                <span>🎙️ Free AI Voiceover (on export)</span>
               </label>
               {enableVoiceover && (
                 <select
@@ -575,8 +548,8 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                   }}
                   className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] text-white outline-none"
                 >
-                  <option value="en-US-AndrewNeural">Andrew (US Male — Crisp)</option>
-                  <option value="en-US-AvaNeural">Ava (US Female — Warm)</option>
+                  <option value="en-US-AndrewNeural">Andrew (US Male)</option>
+                  <option value="en-US-AvaNeural">Ava (US Female)</option>
                   <option value="en-NG-AbeoNeural">Abeo (Nigerian Male)</option>
                   <option value="en-NG-EzinneNeural">Ezinne (Nigerian Female)</option>
                   <option value="en-GB-RyanNeural">Ryan (UK Male)</option>
@@ -585,32 +558,64 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
               )}
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={showAvatar}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  setShowAvatar(next);
-                  if (plan) setPlan({ ...plan, showAvatar: next });
-                }}
-                className="accent-lime-400"
-              />
-              <span>🧑 2D Presenter Avatar (bottom-right)</span>
-            </label>
+            <div className="space-y-2">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Effects & Presenter
+              </label>
+              <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enableSfx}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setEnableSfx(next);
+                    applyStyleLive(styleSheetId, next);
+                  }}
+                  className="accent-yellow-400"
+                />
+                <span>🔊 Sound Effects (whoosh, pop, impact)</span>
+              </label>
+              <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enableMusic}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setEnableMusic(next);
+                    if (plan) setPlan({ ...plan, enableMusic: next });
+                  }}
+                  className="accent-cyan-400"
+                />
+                <span>🎵 Background Music Loop</span>
+              </label>
+              <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showAvatar}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setShowAvatar(next);
+                    if (plan) setPlan({ ...plan, showAvatar: next });
+                  }}
+                  className="accent-lime-400"
+                />
+                <span>🧑 2D Presenter Avatar</span>
+              </label>
+            </div>
 
-            <button
-              type="button"
-              disabled={!prompt.trim() || isGenerating}
-              onClick={handleGenerate}
-              className="w-full rounded-xl bg-gradient-to-r from-yellow-400 to-amber-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 hover:from-yellow-300 hover:to-amber-400 disabled:opacity-50 transition-all cursor-pointer"
-            >
-              {isGenerating
-                ? "Building Motion Storyboard..."
-                : `✨ Generate ${selectedStyle.name} Video`}
-            </button>
+            {showCustomStyle && (
+              <div className="sm:col-span-2 lg:col-span-3">
+                <textarea
+                  value={customStyleNotes}
+                  onChange={(e) => setCustomStyleNotes(e.target.value)}
+                  rows={2}
+                  placeholder="Optional: paste custom style instructions (pacing, colors, transitions)..."
+                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-indigo-400"
+                />
+              </div>
+            )}
           </div>
-        </div>
+        )}
 
         {error && (
           <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">
