@@ -214,6 +214,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   const [planHistoryPast, setPlanHistoryPast] = useState<AiEditPlan[]>([]);
   const [planHistoryFuture, setPlanHistoryFuture] = useState<AiEditPlan[]>([]);
   const [isSmartSyncing, setIsSmartSyncing] = useState<boolean>(false);
+  const [smartSyncStatus, setSmartSyncStatus] = useState<string | null>(null);
 
   const commitAiPlan = useCallback((nextPlan: AiEditPlan) => {
     setAiPlan((prev) => {
@@ -2795,6 +2796,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                         const subs = aiPlan.subtitles || [];
                         if (subs.length === 0) return;
                         setIsSmartSyncing(true);
+                        setSmartSyncStatus(null);
                         try {
                           const speechRanges = videoUrl
                             ? await detectSpeechRangesFromMediaUrl(videoUrl)
@@ -2805,6 +2807,15 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                             speechRanges,
                           });
                           commitAiPlan({ ...aiPlan, subtitles: aligned });
+                          const modeLabel =
+                            speechRanges.length > 0
+                              ? `audio waveform (${speechRanges.length} speech bursts)`
+                              : "syllable timing";
+                          setSmartSyncStatus(
+                            `✓ Synced ${aligned.length} lines using ${modeLabel}. Press Play to check or Undo to revert.`
+                          );
+                        } catch {
+                          setSmartSyncStatus("Sync could not complete — try Auto-Fit All or adjust Start/End manually.");
                         } finally {
                           setIsSmartSyncing(false);
                         }
@@ -2834,6 +2845,11 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                     </button>
                   </div>
                 </div>
+                {smartSyncStatus && (
+                  <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-medium text-emerald-200">
+                    {smartSyncStatus}
+                  </div>
+                )}
                 <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
                   {aiPlan.subtitles.map((seg, segIdx) => {
                     const splitSubtitleAt = (cursorPos?: number | null) => {
