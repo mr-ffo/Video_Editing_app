@@ -556,13 +556,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           )}
 
           {state === "completed" && outputUrl && (
-            <div className="flex flex-col items-center justify-center gap-3 py-4 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/20 text-3xl shadow-lg shadow-emerald-500/20">
-                🎉
+            <div className="flex flex-col items-center justify-center gap-3 py-2 text-center">
+              <h4 className="text-base font-bold text-white">🎉 Your Video is Ready!</h4>
+              <div className="w-full overflow-hidden rounded-xl border border-slate-700 bg-black">
+                <video
+                  src={outputUrl}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="w-full max-h-[260px] object-contain"
+                />
               </div>
-              <h4 className="text-base font-bold text-white">Your Video is Ready!</h4>
-              <p className="text-xs text-slate-400 max-w-sm">
-                Successfully rendered 1080p MP4 in the cloud. Download it directly below or open the backup link.
+              <p className="text-[11px] text-slate-400 max-w-sm">
+                Watch your finished 1080p MP4 above before downloading.
               </p>
               <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
                 <a

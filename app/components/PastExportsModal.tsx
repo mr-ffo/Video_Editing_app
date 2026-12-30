@@ -14,6 +14,7 @@ export interface CloudRenderHistoryItem {
   error?: string;
   hasProps: boolean;
   downloadUrl?: string;
+  previewUrl?: string;
 }
 
 export interface LoadedCloudProjectPayload {
@@ -50,6 +51,7 @@ export const PastExportsModal: React.FC<PastExportsModalProps> = ({
   const [items, setItems] = useState<CloudRenderHistoryItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [loadingJobId, setLoadingJobId] = useState<string | null>(null);
+  const [playingJobId, setPlayingJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadHistory = useCallback(async () => {
@@ -70,6 +72,8 @@ export const PastExportsModal: React.FC<PastExportsModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       void loadHistory();
+    } else {
+      setPlayingJobId(null);
     }
   }, [isOpen, loadHistory]);
 
@@ -107,6 +111,7 @@ export const PastExportsModal: React.FC<PastExportsModalProps> = ({
       const data = await parseSafeJson(res);
       if (!res.ok) throw new Error(data.error || "Delete failed.");
       setItems((prev) => prev.filter((item) => item.jobId !== jobId));
+      if (playingJobId === jobId) setPlayingJobId(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete project.");
     }
@@ -122,7 +127,7 @@ export const PastExportsModal: React.FC<PastExportsModalProps> = ({
               ☁️ Past Projects &amp; Exports (All Devices)
             </h3>
             <p className="text-[11px] text-slate-400">
-              Synced from Amazon S3 — download MP4s or reopen any project to edit on phone or laptop.
+              Synced from Amazon S3 — watch, download, or reopen any project to edit on phone or laptop.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -160,12 +165,14 @@ export const PastExportsModal: React.FC<PastExportsModalProps> = ({
             <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-8 text-center space-y-1.5">
               <p className="text-sm font-bold text-slate-200">No cloud exports found yet</p>
               <p className="text-xs text-slate-400">
-                Any video you export via GitHub Actions automatically saves here so you can download or re-edit it from any device.
+                Any video you export via GitHub Actions automatically saves here so you can watch, download, or re-edit it from any device.
               </p>
             </div>
           ) : (
             items.map((item) => {
               const isFaceless = item.compositionId === "FacelessMotionVideo";
+              const isPlaying = playingJobId === item.jobId;
+              const videoStreamUrl = item.previewUrl || item.downloadUrl;
               const statusColor =
                 item.status === "done"
                   ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
@@ -215,7 +222,36 @@ export const PastExportsModal: React.FC<PastExportsModalProps> = ({
                     </p>
                   )}
 
+                  {/* Built-in Free HTML5 Video Player (watch before downloading) */}
+                  {isPlaying && videoStreamUrl && (
+                    <div className="overflow-hidden rounded-xl border border-slate-700 bg-black">
+                      <video
+                        key={videoStreamUrl}
+                        src={videoStreamUrl}
+                        controls
+                        autoPlay
+                        playsInline
+                        preload="metadata"
+                        className="w-full max-h-[380px] object-contain"
+                      />
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap items-center gap-2">
+                    {videoStreamUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setPlayingJobId(isPlaying ? null : item.jobId)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                          isPlaying
+                            ? "bg-slate-700 text-white hover:bg-slate-600"
+                            : "bg-indigo-600 text-white hover:bg-indigo-500"
+                        }`}
+                      >
+                        {isPlaying ? "⏹ Hide Player" : "▶️ Watch Video"}
+                      </button>
+                    )}
+
                     {item.downloadUrl && (
                       <a
                         href={item.downloadUrl}

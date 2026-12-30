@@ -188,6 +188,7 @@ export async function GET(request: Request) {
         }
 
         let downloadUrl: string | undefined;
+        let previewUrl: string | undefined;
         if (status === "done" && s3Key) {
           downloadUrl = await getSignedUrl(
             s3,
@@ -195,6 +196,16 @@ export async function GET(request: Request) {
               Bucket: bucket,
               Key: s3Key,
               ResponseContentDisposition: `attachment; filename="${outputFileName.replace(/"/g, "")}"`,
+              ResponseContentType: "video/mp4",
+            }),
+            { expiresIn: 86400 } // 24 hours
+          );
+          previewUrl = await getSignedUrl(
+            s3,
+            new GetObjectCommand({
+              Bucket: bucket,
+              Key: s3Key,
+              ResponseContentDisposition: "inline",
               ResponseContentType: "video/mp4",
             }),
             { expiresIn: 86400 } // 24 hours
@@ -212,6 +223,7 @@ export async function GET(request: Request) {
           error,
           hasProps: meta.hasProps,
           downloadUrl,
+          previewUrl,
         };
       })
     );

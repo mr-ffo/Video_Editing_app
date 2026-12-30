@@ -573,8 +573,19 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
               )}
 
               {exportState === "done" && (
-                <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-3 text-center space-y-2">
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-3 text-center space-y-2.5">
                   <p className="text-xs font-bold text-emerald-300">🎉 {exportMessage}</p>
+                  {exportDownloadUrl && (
+                    <div className="overflow-hidden rounded-xl border border-slate-700 bg-black">
+                      <video
+                        src={exportDownloadUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="w-full max-h-[300px] object-contain"
+                      />
+                    </div>
+                  )}
                   <div className="flex flex-wrap justify-center gap-2">
                     {exportDownloadUrl && (
                       <a
