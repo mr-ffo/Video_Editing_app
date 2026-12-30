@@ -55,6 +55,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
   const [voiceName, setVoiceName] = useState<string>(initialPlan?.voiceName || "en-US-AndrewNeural");
   const [showAvatar, setShowAvatar] = useState<boolean>(initialPlan?.showAvatar ?? true);
   const [strictScript, setStrictScript] = useState<boolean>(true);
+  const [approvedSceneIds, setApprovedSceneIds] = useState<string[]>([]);
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -627,29 +628,49 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
             </div>
           </div>
 
-          {/* Inline Scene Editor Column */}
+          {/* Inline Scene Editor & Storyboard Review Column */}
           <div className="lg:col-span-7 rounded-3xl border border-slate-800/80 bg-slate-900/65 p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                Edit Scenes ({plan.scenes.length})
-              </h3>
-              <button
-                type="button"
-                onClick={addScene}
-                className="rounded-lg border border-indigo-500/40 bg-indigo-600/20 px-3 py-1 text-[11px] font-bold text-indigo-200 hover:bg-indigo-600/35 cursor-pointer"
-              >
-                + Add Scene
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  Storyboard Scenes ({plan.scenes.length})
+                </h3>
+                <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                  {approvedSceneIds.length}/{plan.scenes.length} Approved
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setApprovedSceneIds(plan.scenes.map((s) => s.id))}
+                  className="rounded-lg border border-emerald-500/40 bg-emerald-600/20 px-2.5 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-600/35 cursor-pointer"
+                >
+                  ✓ Approve All
+                </button>
+                <button
+                  type="button"
+                  onClick={addScene}
+                  className="rounded-lg border border-indigo-500/40 bg-indigo-600/20 px-3 py-1 text-[11px] font-bold text-indigo-200 hover:bg-indigo-600/35 cursor-pointer"
+                >
+                  + Add Scene
+                </button>
+              </div>
             </div>
 
             <div className="space-y-3 max-h-[620px] overflow-y-auto pr-1">
-              {plan.scenes.map((scene, idx) => (
+              {plan.scenes.map((scene, idx) => {
+                const isApproved = approvedSceneIds.includes(scene.id);
+                return (
                 <div
                   key={scene.id}
-                  className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-2.5"
+                  className={`rounded-2xl border p-3.5 space-y-2.5 transition-colors ${
+                    isApproved
+                      ? "border-emerald-500/40 bg-emerald-950/15"
+                      : "border-slate-800 bg-slate-950/70"
+                  }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-yellow-300">
                         #{idx + 1}
                       </span>
@@ -680,13 +701,74 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                       </select>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setApprovedSceneIds((prev) =>
+                            prev.includes(scene.id)
+                              ? prev.filter((id) => id !== scene.id)
+                              : [...prev, scene.id]
+                          )
+                        }
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-bold cursor-pointer transition-colors ${
+                          isApproved
+                            ? "bg-emerald-600 text-white"
+                            : "border border-slate-700 bg-slate-900 text-slate-300 hover:border-emerald-500/50"
+                        }`}
+                      >
+                        {isApproved ? "✓ Approved" : "Approve"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const w = plan.aspectRatio === "16:9" ? 1280 : plan.aspectRatio === "1:1" ? 1024 : 768;
+                          const h = plan.aspectRatio === "9:16" ? 1024 : plan.aspectRatio === "1:1" ? 1024 : 720;
+                          const seed = Math.floor(Date.now() % 100000);
+                          const q = encodeURIComponent(
+                            `${scene.visualPrompt || scene.headline}, dark moody cinematic lighting, sharp focus, no text, no watermark`
+                          );
+                          updateScene(scene.id, {
+                            imageSrc: `https://image.pollinations.ai/prompt/${q}?width=${w}&height=${h}&seed=${seed}&nologo=true`,
+                          });
+                        }}
+                        className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-cyan-300 hover:border-cyan-400 cursor-pointer"
+                        title="Swap/regenerate scene background image (0 AI tokens)"
+                      >
+                        🖼️ New Visual
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => {
+                          const copy = [...plan.scenes];
+                          [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                          setPlan({ ...plan, scenes: copy });
+                        }}
+                        className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 disabled:opacity-30 cursor-pointer"
+                        title="Move earlier"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === plan.scenes.length - 1}
+                        onClick={() => {
+                          const copy = [...plan.scenes];
+                          [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+                          setPlan({ ...plan, scenes: copy });
+                        }}
+                        className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 disabled:opacity-30 cursor-pointer"
+                        title="Move later"
+                      >
+                        ↓
+                      </button>
                       <label className="text-[10px] text-slate-400 flex items-center gap-1">
                         <span>Sec</span>
                         <input
                           type="number"
                           min={1.5}
-                          max={12}
+                          max={18}
                           step={0.5}
                           value={scene.durationSeconds}
                           onChange={(e) =>
@@ -694,7 +776,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                               durationSeconds: Math.max(1.5, Number(e.target.value) || 3.5),
                             })
                           }
-                          className="w-14 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] text-white text-center"
+                          className="w-12 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[11px] text-white text-center"
                         />
                       </label>
                       {plan.scenes.length > 1 && (
@@ -769,7 +851,8 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                     />
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
