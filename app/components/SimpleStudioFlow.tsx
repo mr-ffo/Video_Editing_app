@@ -2713,21 +2713,21 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       {renderProjectsAndLibraryBar()}
       {renderLibraryModal()}
 
-      {/* Compact CapCut / Edits-Style Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-          🎬 Upload &amp; Edit
+      {/* Compact Studio Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <h1 className="text-lg sm:text-xl font-bold tracking-tight text-white">
+          Upload &amp; Edit
         </h1>
-        <div className="flex items-center rounded-xl border border-slate-800 bg-slate-950/90 p-0.5 text-[11px]">
+        <div className="flex items-center rounded-lg border border-white/10 bg-[#141519] p-0.5 text-[11px]">
           {(["9:16", "16:9", "1:1"] as AspectRatio[]).map((ratio) => (
             <button
               key={ratio}
               type="button"
               onClick={() => setAspectRatio(ratio)}
-              className={`rounded-lg px-2.5 py-1 font-bold transition-colors cursor-pointer ${
+              className={`rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
                 aspectRatio === ratio
-                  ? "bg-blue-600 text-white"
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-white text-zinc-950"
+                  : "text-zinc-400 hover:text-white"
               }`}
             >
               {ratio}
@@ -2751,12 +2751,12 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               key={item.num}
               type="button"
               onClick={() => setStep(item.num as SetupStep)}
-              className={`rounded-full border px-2 py-1.5 text-[11px] font-bold transition-all cursor-pointer truncate ${
+              className={`rounded-full border px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer truncate ${
                 active
-                  ? "border-blue-500 bg-blue-600 text-white shadow-sm"
+                  ? "border-white bg-white text-zinc-950"
                   : done
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                  : "border-slate-800 bg-slate-900/60 text-slate-400 hover:text-slate-200"
+                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                  : "border-white/10 bg-[#141519] text-zinc-400 hover:text-white"
               }`}
             >
               {done ? `✓ ${item.label}` : `${item.num}. ${item.label}`}
@@ -2772,7 +2772,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       )}
 
       {/* Active Step Card */}
-      <div className="rounded-3xl border border-slate-800/80 bg-slate-900/65 p-5 sm:p-6 shadow-2xl backdrop-blur-xl space-y-5">
+      <div className="rounded-2xl border border-white/10 bg-[#141519] p-4 sm:p-6 space-y-5">
         {step === 1 && (
           <div className="space-y-4">
             <input
@@ -2780,7 +2780,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
               placeholder="Project name (e.g. AWS Tutorial)"
-              className="w-full rounded-xl border border-slate-700/80 bg-slate-950/90 px-3.5 py-2.5 text-sm font-semibold text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#0b0b0d] px-3.5 py-2.5 text-sm font-medium text-white placeholder-zinc-500 focus:border-white/30 focus:outline-none"
             />
 
             <div
@@ -2900,11 +2900,11 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                 type="button"
                 disabled={!canProceedStep1 || isTranscribing}
                 onClick={() => extractCaptionsForCurrentVideo()}
-                className="flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
+                className="flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-white px-5 py-2.5 text-sm font-bold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40 transition-colors cursor-pointer"
               >
                 {isTranscribing ? (
                   <>
-                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-zinc-950 border-t-transparent" />
                     <span>{transcribeProgress || "Extracting captions..."}</span>
                   </>
                 ) : (

@@ -361,41 +361,41 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
-      {/* CapCut / Edits-Style Simple Creator Card */}
-      <div className="rounded-3xl border border-slate-800/80 bg-slate-900/70 p-4 sm:p-5 shadow-2xl space-y-4">
+      {/* Matte Minimal Creator Card */}
+      <div className="rounded-2xl border border-white/10 bg-[#141519] p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-base sm:text-lg font-extrabold text-white">
-              ✨ New Video
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h2 className="text-base font-bold tracking-tight text-white">
+              New Video
             </h2>
             {plan && (
               <span
                 title={modelUsed ? `Generated with ${modelUsed}` : undefined}
-                className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300"
+                className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-medium text-zinc-300"
               >
-                {plan.scenes.length} scenes • {plan.totalDurationSeconds}s
+                {plan.scenes.length} scenes · {plan.totalDurationSeconds}s
               </span>
             )}
           </div>
 
-          <div className="flex items-center rounded-xl border border-slate-700 bg-slate-950/90 p-0.5 text-[11px]">
+          <div className="flex items-center rounded-lg border border-white/10 bg-[#0b0b0d] p-0.5 text-[11px]">
             <button
               type="button"
               onClick={() => setStrictScript(true)}
-              className={`rounded-lg px-3 py-1 font-bold transition-colors cursor-pointer ${
-                strictScript ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"
+              className={`rounded-md px-3 py-1 font-semibold transition-colors cursor-pointer ${
+                strictScript ? "bg-white text-zinc-950" : "text-zinc-400 hover:text-white"
               }`}
             >
-              📜 My Script
+              My Script
             </button>
             <button
               type="button"
               onClick={() => setStrictScript(false)}
-              className={`rounded-lg px-3 py-1 font-bold transition-colors cursor-pointer ${
-                !strictScript ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
+              className={`rounded-md px-3 py-1 font-semibold transition-colors cursor-pointer ${
+                !strictScript ? "bg-white text-zinc-950" : "text-zinc-400 hover:text-white"
               }`}
             >
-              ✨ AI Write
+              AI Write
             </button>
           </div>
         </div>
@@ -407,14 +407,14 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
           rows={plan ? 3 : 4}
           placeholder={
             strictScript
-              ? "Paste your exact script here — we'll split it into animated scenes word-for-word..."
-              : 'Describe your video idea (e.g. "3 ways AI saves startups money")...'
+              ? "Paste your exact script here to split it into animated scenes word-for-word."
+              : 'Describe your video topic (e.g. "3 ways AI saves startups money").'
           }
-          className="w-full rounded-2xl border border-slate-700/90 bg-slate-950/85 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-yellow-400 transition-colors"
+          className="w-full rounded-xl border border-white/10 bg-[#0b0b0d] px-3.5 py-3 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30 transition-colors"
         />
 
-        {/* Swipeable Style Filter Strip (like CapCut / Instagram Edits) */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+        {/* Swipeable Style Filter Strip */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
           {STYLE_SHEET_PRESETS.map((preset) => {
             const active = styleSheetId === preset.id;
             return (
@@ -422,36 +422,36 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                 key={preset.id}
                 type="button"
                 onClick={() => applyStyleLive(preset.id)}
-                className={`shrink-0 flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                className={`shrink-0 flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                   active
-                    ? "border-yellow-400 bg-slate-800 text-white shadow-md"
-                    : "border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700 hover:text-white"
+                    ? "border-white bg-white text-zinc-950"
+                    : "border-white/10 bg-[#0b0b0d] text-zinc-300 hover:border-white/25 hover:text-white"
                 }`}
               >
                 <span
-                  className="h-2.5 w-2.5 rounded-full"
+                  className="h-2 w-2 rounded-full"
                   style={{ backgroundColor: preset.accentHex }}
                 />
-                <span>{preset.emoji} {preset.name}</span>
+                <span>{preset.name}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Clean Action Bar: Format Pills • Length • Options • Generate */}
+        {/* Clean Action Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
           <div className="flex flex-wrap items-center gap-2">
             {/* Aspect Ratio Pills */}
-            <div className="flex items-center rounded-xl border border-slate-800 bg-slate-950/90 p-0.5 text-[11px]">
+            <div className="flex items-center rounded-lg border border-white/10 bg-[#0b0b0d] p-0.5 text-[11px]">
               {(["9:16", "16:9", "1:1"] as AspectRatio[]).map((ratio) => (
                 <button
                   key={ratio}
                   type="button"
                   onClick={() => setAspectRatio(ratio)}
-                  className={`rounded-lg px-2.5 py-1 font-bold transition-colors cursor-pointer ${
+                  className={`rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
                     aspectRatio === ratio
-                      ? "bg-slate-700 text-white"
-                      : "text-slate-400 hover:text-white"
+                      ? "bg-zinc-800 text-white"
+                      : "text-zinc-400 hover:text-white"
                   }`}
                 >
                   {ratio}
@@ -463,7 +463,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
             <select
               value={durationSeconds}
               onChange={(e) => setDurationSeconds(Number(e.target.value))}
-              className="rounded-xl border border-slate-800 bg-slate-950/90 px-2.5 py-1.5 text-xs font-semibold text-slate-200 outline-none cursor-pointer"
+              className="rounded-lg border border-white/10 bg-[#0b0b0d] px-2.5 py-1.5 text-xs font-medium text-zinc-200 outline-none cursor-pointer"
             >
               <option value={15}>15s</option>
               <option value={30}>30s</option>
@@ -475,17 +475,17 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
               <option value={300}>5 min</option>
             </select>
 
-            {/* Collapsible More Options Button */}
+            {/* Collapsible Options Button */}
             <button
               type="button"
               onClick={() => setShowMoreOptions((v) => !v)}
-              className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                 showMoreOptions
-                  ? "border-indigo-400/60 bg-indigo-500/15 text-indigo-200"
-                  : "border-slate-800 bg-slate-950/90 text-slate-300 hover:border-slate-700"
+                  ? "border-white/30 bg-white/10 text-white"
+                  : "border-white/10 bg-[#0b0b0d] text-zinc-300 hover:border-white/25"
               }`}
             >
-              ⚙️ Options {showMoreOptions ? "▲" : "▼"}
+              Options {showMoreOptions ? "−" : "+"}
             </button>
           </div>
 
@@ -493,9 +493,9 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
             type="button"
             disabled={!prompt.trim() || isGenerating}
             onClick={handleGenerate}
-            className="w-full sm:w-auto rounded-xl bg-gradient-to-r from-yellow-400 to-amber-500 px-6 py-2.5 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/25 hover:from-yellow-300 hover:to-amber-400 disabled:opacity-50 transition-all cursor-pointer"
+            className="w-full sm:w-auto rounded-lg bg-white px-5 py-2 text-sm font-bold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40 transition-colors cursor-pointer"
           >
-            {isGenerating ? "Creating Video..." : `✨ Generate (${selectedStyle.name})`}
+            {isGenerating ? "Generating..." : `Generate (${selectedStyle.name})`}
           </button>
         </div>
 

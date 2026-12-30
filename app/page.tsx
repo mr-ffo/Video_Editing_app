@@ -67,73 +67,72 @@ export default function StudioDashboard() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#080d1a] text-slate-100">
-      {/* Clean Top Navbar */}
-      <header className="sticky top-0 z-30 flex flex-wrap min-h-16 items-center justify-between gap-3 border-b border-slate-800/80 bg-slate-950/80 px-4 sm:px-6 py-2.5 backdrop-blur-xl">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-amber-500 font-extrabold text-white shadow-lg shadow-blue-500/20">
-            S
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold tracking-tight text-white">SyntaxOps</span>
-              <span className="rounded-md bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-400 border border-blue-500/20">
-                AI Video Studio
-              </span>
+    <div className="flex min-h-screen flex-col bg-[#0b0b0d] text-zinc-100">
+      {/* Studio Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b0b0d]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-6">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-xs font-black tracking-tight text-zinc-950">
+              S
             </div>
-            <p className="text-[10px] text-slate-400">
-              Caption-First AI Editor &amp; Faceless Motion Generator
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold tracking-tight text-white truncate">SyntaxOps</span>
+                <span className="hidden sm:inline-block rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
+                  Studio
+                </span>
+              </div>
+            </div>
           </div>
-        </div>
 
-        {/* 2-Way Studio Mode Switcher */}
-        <div className="flex items-center rounded-xl border border-slate-800 bg-slate-900/80 p-1 text-xs">
-          <button
-            type="button"
-            onClick={() => setStudioMode("upload")}
-            className={`rounded-lg px-3.5 py-1.5 font-bold transition-all cursor-pointer ${
-              studioMode === "upload"
-                ? "bg-blue-600 text-white shadow-sm"
-                : "text-slate-400 hover:text-white"
-            }`}
-          >
-            🎬 Edit Uploaded Video
-          </button>
-          <button
-            type="button"
-            onClick={() => setStudioMode("faceless")}
-            className={`rounded-lg px-3.5 py-1.5 font-bold transition-all cursor-pointer ${
-              studioMode === "faceless"
-                ? "bg-yellow-400 text-slate-950 shadow-sm"
-                : "text-slate-400 hover:text-white"
-            }`}
-          >
-            ✨ Faceless Motion Video
-          </button>
-        </div>
+          {/* Responsive Mode Switcher */}
+          <nav className="order-3 flex w-full sm:order-2 sm:w-auto items-center rounded-lg border border-white/10 bg-[#141519] p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setStudioMode("upload")}
+              className={`flex-1 sm:flex-initial rounded-md px-3.5 py-1.5 font-semibold transition-colors cursor-pointer ${
+                studioMode === "upload"
+                  ? "bg-white text-zinc-950"
+                  : "text-zinc-400 hover:text-white"
+              }`}
+            >
+              Upload Edit
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioMode("faceless")}
+              className={`flex-1 sm:flex-initial rounded-md px-3.5 py-1.5 font-semibold transition-colors cursor-pointer ${
+                studioMode === "faceless"
+                  ? "bg-white text-zinc-950"
+                  : "text-zinc-400 hover:text-white"
+              }`}
+            >
+              Faceless
+            </button>
+          </nav>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsPastExportsOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 transition-all cursor-pointer"
-          >
-            <span>☁️ Past Exports</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Sign out of Syntax Ops Studio"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-rose-400 transition-all cursor-pointer"
-          >
-            <span>Sign Out</span>
-          </button>
+          <div className="order-2 sm:order-3 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setIsPastExportsOpen(true)}
+              className="rounded-lg border border-white/10 bg-[#141519] px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              Exports
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sign out of SyntaxOps Studio"
+              className="rounded-lg border border-transparent px-2.5 py-1.5 text-xs font-medium text-zinc-400 hover:bg-white/5 hover:text-white transition-colors cursor-pointer"
+            >
+              Sign out
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Main Studio Content */}
-      <main className="flex-1 flex flex-col gap-4 p-4 lg:p-6">
+      <main className="flex-1 mx-auto flex w-full max-w-7xl flex-col gap-4 px-3.5 py-4 sm:px-6 sm:py-6">
         {studioMode === "upload" ? (
           <SimpleStudioFlow
             importedCloudProject={loadedCloudVideoProject}
