@@ -2669,81 +2669,238 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                     >
                       Slower +15%
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const subs = aiPlan.subtitles || [];
+                        const last = subs[subs.length - 1];
+                        const start = last ? Number((last.endSeconds + 0.1).toFixed(2)) : 0;
+                        const newLine: SubtitleSegment = {
+                          id: `sub-user-${Date.now()}`,
+                          startSeconds: start,
+                          endSeconds: Number((start + 2.5).toFixed(2)),
+                          text: "New subtitle line",
+                        };
+                        setAiPlan({ ...aiPlan, subtitles: [...subs, newLine] });
+                      }}
+                      className="rounded-md border border-white/10 bg-white px-2 py-1 text-[10px] font-bold text-zinc-950 hover:bg-zinc-200 cursor-pointer"
+                    >
+                      + Add Line
+                    </button>
                   </div>
                 </div>
-                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-                  {aiPlan.subtitles.map((seg) => (
-                    <div
-                      key={seg.id}
-                      className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 rounded-lg border border-white/10 bg-[#0b0b0d] px-2.5 py-1.5"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleSeekSeconds(seg.startSeconds)}
-                        className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-zinc-200 hover:bg-white/20 cursor-pointer"
-                        title={`Seek to ${formatClock(seg.startSeconds)}`}
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {aiPlan.subtitles.map((seg, segIdx) => {
+                    const splitSubtitleAt = (cursorPos?: number | null) => {
+                      const raw = seg.text.trim();
+                      if (!raw) return;
+                      let left = "";
+                      let right = "";
+                      if (
+                        typeof cursorPos === "number" &&
+                        cursorPos > 0 &&
+                        cursorPos < seg.text.length
+                      ) {
+                        left = seg.text.slice(0, cursorPos).trim();
+                        right = seg.text.slice(cursorPos).trim();
+                      }
+                      if (!left || !right) {
+                        const words = raw.split(/\s+/);
+                        if (words.length < 2) return;
+                        const mid = Math.ceil(words.length / 2);
+                        left = words.slice(0, mid).join(" ");
+                        right = words.slice(mid).join(" ");
+                      }
+                      const totalDur = Math.max(0.8, seg.endSeconds - seg.startSeconds);
+                      const ratio = Math.min(
+                        0.85,
+                        Math.max(0.15, left.length / Math.max(1, left.length + right.length))
+                      );
+                      const midTime = Number((seg.startSeconds + totalDur * ratio).toFixed(2));
+                      const firstPart: SubtitleSegment = {
+                        ...seg,
+                        text: left,
+                        endSeconds: midTime,
+                      };
+                      const secondPart: SubtitleSegment = {
+                        id: `${seg.id}-split-${Date.now()}`,
+                        text: right,
+                        startSeconds: midTime,
+                        endSeconds: Number(Math.max(midTime + 0.4, seg.endSeconds).toFixed(2)),
+                      };
+                      const nextSubs = [...(aiPlan.subtitles || [])];
+                      nextSubs.splice(segIdx, 1, firstPart, secondPart);
+                      setAiPlan({ ...aiPlan, subtitles: nextSubs });
+                    };
+
+                    const getNowSeconds = () => {
+                      const f = playerRef.current?.getCurrentFrame();
+                      if (typeof f === "number" && Number.isFinite(f)) {
+                        return Number((f / 30).toFixed(1));
+                      }
+                      return seg.startSeconds;
+                    };
+
+                    return (
+                      <div
+                        key={seg.id}
+                        className="rounded-xl border border-white/10 bg-[#0b0b0d] p-2.5 space-y-2"
                       >
-                        {formatClock(seg.startSeconds)}
-                      </button>
-                      <input
-                        type="text"
-                        value={seg.text}
-                        onChange={(e) => {
-                          const nextText = e.target.value;
-                          setAiPlan({
-                            ...aiPlan,
-                            subtitles: (aiPlan.subtitles || []).map((s) =>
-                              s.id === seg.id ? { ...s, text: nextText } : s
-                            ),
-                          });
-                        }}
-                        className="min-w-[140px] flex-1 bg-transparent text-xs text-zinc-100 focus:outline-none focus:text-white"
-                      />
-                      <div className="flex shrink-0 items-center gap-1 text-[10px] text-zinc-400">
-                        <input
-                          type="number"
-                          step={0.1}
-                          min={0}
-                          value={Number(seg.startSeconds.toFixed(1))}
-                          onChange={(e) => {
-                            const val = Math.max(0, Number(e.target.value) || 0);
-                            setAiPlan({
-                              ...aiPlan,
-                              subtitles: (aiPlan.subtitles || []).map((s) =>
-                                s.id === seg.id
-                                  ? {
-                                      ...s,
-                                      startSeconds: val,
-                                      endSeconds: Math.max(val + 0.3, s.endSeconds),
-                                    }
-                                  : s
-                              ),
-                            });
-                          }}
-                          title="Start time (seconds)"
-                          className="w-12 rounded border border-white/10 bg-[#141519] px-1 py-0.5 text-center font-mono text-[10px] text-zinc-200 focus:outline-none focus:border-white/30"
-                        />
-                        <span>→</span>
-                        <input
-                          type="number"
-                          step={0.1}
-                          min={0.3}
-                          value={Number(seg.endSeconds.toFixed(1))}
-                          onChange={(e) => {
-                            const val = Math.max(seg.startSeconds + 0.3, Number(e.target.value) || seg.startSeconds + 0.5);
-                            setAiPlan({
-                              ...aiPlan,
-                              subtitles: (aiPlan.subtitles || []).map((s) =>
-                                s.id === seg.id ? { ...s, endSeconds: val } : s
-                              ),
-                            });
-                          }}
-                          title="End time (seconds)"
-                          className="w-12 rounded border border-white/10 bg-[#141519] px-1 py-0.5 text-center font-mono text-[10px] text-zinc-200 focus:outline-none focus:border-white/30"
-                        />
+                        {/* Row 1: Seek chip + Editable sentence (Enter splits at cursor!) */}
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleSeekSeconds(seg.startSeconds)}
+                            className="shrink-0 rounded-md bg-white/10 px-1.5 py-1 text-[10px] font-mono font-semibold text-zinc-200 hover:bg-white/20 cursor-pointer"
+                            title={`Jump preview to ${formatClock(seg.startSeconds)}`}
+                          >
+                            {formatClock(seg.startSeconds)}
+                          </button>
+                          <input
+                            type="text"
+                            value={seg.text}
+                            onChange={(e) => {
+                              const nextText = e.target.value;
+                              setAiPlan({
+                                ...aiPlan,
+                                subtitles: (aiPlan.subtitles || []).map((s) =>
+                                  s.id === seg.id ? { ...s, text: nextText } : s
+                                ),
+                              });
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                splitSubtitleAt(e.currentTarget.selectionStart);
+                              }
+                            }}
+                            placeholder="Type subtitle text... (press Enter to split)"
+                            className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-xs text-zinc-100 focus:border-white/15 focus:bg-[#141519] focus:outline-none"
+                          />
+                        </div>
+
+                        {/* Row 2: Clearly labeled Start / End + Now snap + Split + Delete */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <label className="flex items-center gap-1 text-zinc-400">
+                              <span>Start</span>
+                              <input
+                                type="number"
+                                step={0.1}
+                                min={0}
+                                value={Number(seg.startSeconds.toFixed(1))}
+                                onChange={(e) => {
+                                  const val = Math.max(0, Number(e.target.value) || 0);
+                                  setAiPlan({
+                                    ...aiPlan,
+                                    subtitles: (aiPlan.subtitles || []).map((s) =>
+                                      s.id === seg.id
+                                        ? {
+                                            ...s,
+                                            startSeconds: val,
+                                            endSeconds: Math.max(val + 0.3, s.endSeconds),
+                                          }
+                                        : s
+                                    ),
+                                  });
+                                }}
+                                className="w-14 rounded-md border border-white/10 bg-[#141519] px-1.5 py-0.5 text-center font-mono text-[11px] text-white focus:border-white/35 focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nowSec = getNowSeconds();
+                                  setAiPlan({
+                                    ...aiPlan,
+                                    subtitles: (aiPlan.subtitles || []).map((s) =>
+                                      s.id === seg.id
+                                        ? {
+                                            ...s,
+                                            startSeconds: nowSec,
+                                            endSeconds: Math.max(nowSec + 0.3, s.endSeconds),
+                                          }
+                                        : s
+                                    ),
+                                  });
+                                }}
+                                title="Set Start time to current video position"
+                                className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-300 hover:bg-white/20 cursor-pointer"
+                              >
+                                Now
+                              </button>
+                            </label>
+
+                            <span className="text-zinc-600">→</span>
+
+                            <label className="flex items-center gap-1 text-zinc-400">
+                              <span>End</span>
+                              <input
+                                type="number"
+                                step={0.1}
+                                min={0.3}
+                                value={Number(seg.endSeconds.toFixed(1))}
+                                onChange={(e) => {
+                                  const val = Math.max(
+                                    seg.startSeconds + 0.3,
+                                    Number(e.target.value) || seg.startSeconds + 0.5
+                                  );
+                                  setAiPlan({
+                                    ...aiPlan,
+                                    subtitles: (aiPlan.subtitles || []).map((s) =>
+                                      s.id === seg.id ? { ...s, endSeconds: val } : s
+                                    ),
+                                  });
+                                }}
+                                className="w-14 rounded-md border border-white/10 bg-[#141519] px-1.5 py-0.5 text-center font-mono text-[11px] text-white focus:border-white/35 focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nowSec = Math.max(seg.startSeconds + 0.3, getNowSeconds());
+                                  setAiPlan({
+                                    ...aiPlan,
+                                    subtitles: (aiPlan.subtitles || []).map((s) =>
+                                      s.id === seg.id ? { ...s, endSeconds: nowSec } : s
+                                    ),
+                                  });
+                                }}
+                                title="Set End time to current video position"
+                                className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-300 hover:bg-white/20 cursor-pointer"
+                              >
+                                Now
+                              </button>
+                            </label>
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => splitSubtitleAt(null)}
+                              title="Cut this sentence into two lines (or press Enter inside the text)"
+                              className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-zinc-200 hover:bg-white/15 cursor-pointer"
+                            >
+                              Split ↵
+                            </button>
+                            {(aiPlan.subtitles || []).length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAiPlan({
+                                    ...aiPlan,
+                                    subtitles: (aiPlan.subtitles || []).filter((s) => s.id !== seg.id),
+                                  });
+                                }}
+                                title="Delete subtitle line"
+                                className="rounded-md px-1.5 py-0.5 text-[11px] text-zinc-500 hover:bg-rose-500/15 hover:text-rose-300 cursor-pointer"
+                              >
+                                ×
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
