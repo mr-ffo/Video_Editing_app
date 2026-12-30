@@ -15,6 +15,10 @@ import type {
   SubtitleStyle,
 } from "../../src/types/aiEdit";
 import { buildAttentionWordsFromSubtitles } from "../../src/lib/geminiEditor";
+import {
+  detectSpeechRangesFromMediaUrl,
+  smartSyncSubtitles,
+} from "../../src/lib/subtitleSync";
 import type { CutRegion } from "../../src/types/video";
 import {
   extractAudioWavChunksForAi,
@@ -209,6 +213,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   const [aiPlan, setAiPlan] = useState<AiEditPlan | null>(null);
   const [planHistoryPast, setPlanHistoryPast] = useState<AiEditPlan[]>([]);
   const [planHistoryFuture, setPlanHistoryFuture] = useState<AiEditPlan[]>([]);
+  const [isSmartSyncing, setIsSmartSyncing] = useState<boolean>(false);
 
   const commitAiPlan = useCallback((nextPlan: AiEditPlan) => {
     setAiPlan((prev) => {
@@ -2032,8 +2037,8 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Center-Left: Video Player Preview */}
-          <div className="lg:col-span-7 rounded-2xl border border-slate-800/80 bg-slate-900/50 p-5 flex flex-col items-center gap-3">
+          {/* Center-Left: Sticky Live Edited Video Player */}
+          <div className="lg:col-span-7 lg:sticky lg:top-20 lg:self-start rounded-2xl border border-white/10 bg-[#141519] p-4 sm:p-5 flex flex-col items-center gap-3">
             {!videoUrl && (
               <div className="w-full rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
                 <span>
@@ -2782,6 +2787,32 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                       className="rounded-md border border-white/10 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white hover:bg-white/20 cursor-pointer"
                     >
                       Auto-Fit All
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSmartSyncing}
+                      onClick={async () => {
+                        const subs = aiPlan.subtitles || [];
+                        if (subs.length === 0) return;
+                        setIsSmartSyncing(true);
+                        try {
+                          const speechRanges = videoUrl
+                            ? await detectSpeechRangesFromMediaUrl(videoUrl)
+                            : [];
+                          const aligned = smartSyncSubtitles(subs, {
+                            videoDurationSeconds:
+                              aiPlan.videoDurationSeconds || videoDurationSeconds || 30,
+                            speechRanges,
+                          });
+                          commitAiPlan({ ...aiPlan, subtitles: aligned });
+                        } finally {
+                          setIsSmartSyncing(false);
+                        }
+                      }}
+                      title="Analyze audio speech pauses + syllable length to auto-sync subtitles cleanly (Undo-safe)"
+                      className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSmartSyncing ? "Syncing..." : "Smart Sync"}
                     </button>
                     <button
                       type="button"
