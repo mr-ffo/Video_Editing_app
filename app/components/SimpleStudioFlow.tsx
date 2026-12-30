@@ -207,6 +207,69 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   const [processingPhase, setProcessingPhase] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiPlan, setAiPlan] = useState<AiEditPlan | null>(null);
+  const [planHistoryPast, setPlanHistoryPast] = useState<AiEditPlan[]>([]);
+  const [planHistoryFuture, setPlanHistoryFuture] = useState<AiEditPlan[]>([]);
+
+  const commitAiPlan = useCallback((nextPlan: AiEditPlan) => {
+    setAiPlan((prev) => {
+      if (prev) {
+        setPlanHistoryPast((past) => [...past.slice(-39), prev]);
+        setPlanHistoryFuture([]);
+      }
+      return nextPlan;
+    });
+  }, []);
+
+  const handleUndoPlan = useCallback(() => {
+    setPlanHistoryPast((past) => {
+      if (past.length === 0) return past;
+      const previous = past[past.length - 1];
+      setAiPlan((current) => {
+        if (current) {
+          setPlanHistoryFuture((future) => [current, ...future.slice(0, 39)]);
+        }
+        return previous;
+      });
+      return past.slice(0, -1);
+    });
+  }, []);
+
+  const handleRedoPlan = useCallback(() => {
+    setPlanHistoryFuture((future) => {
+      if (future.length === 0) return future;
+      const next = future[0];
+      setAiPlan((current) => {
+        if (current) {
+          setPlanHistoryPast((past) => [...past.slice(-39), current]);
+        }
+        return next;
+      });
+      return future.slice(1);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (stage !== "review") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || target?.isContentEditable) {
+        return;
+      }
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      if (e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        handleUndoPlan();
+      } else if ((e.key.toLowerCase() === "z" && e.shiftKey) || e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        handleRedoPlan();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [stage, handleUndoPlan, handleRedoPlan]);
+
   const [modelUsed, setModelUsed] = useState<string>("");
   const [revisionPrompt, setRevisionPrompt] = useState<string>("");
   const [isRevising, setIsRevising] = useState<boolean>(false);
@@ -2627,6 +2690,26 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-1">
+                    <div className="flex items-center rounded-md border border-white/10 bg-[#0b0b0d] p-0.5 mr-1">
+                      <button
+                        type="button"
+                        disabled={planHistoryPast.length === 0}
+                        onClick={handleUndoPlan}
+                        title="Undo subtitle edit (Ctrl+Z)"
+                        className="rounded px-2 py-0.5 text-[10px] font-bold text-white hover:bg-white/15 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        ↩ Undo
+                      </button>
+                      <button
+                        type="button"
+                        disabled={planHistoryFuture.length === 0}
+                        onClick={handleRedoPlan}
+                        title="Redo subtitle edit (Ctrl+Shift+Z)"
+                        className="rounded px-2 py-0.5 text-[10px] font-bold text-white hover:bg-white/15 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        ↪ Redo
+                      </button>
+                    </div>
                     {[-0.5, -0.2, 0.2, 0.5].map((delta) => (
                       <button
                         key={delta}
@@ -2637,7 +2720,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                             const end = Math.max(start + 0.4, Number((s.endSeconds + delta).toFixed(2)));
                             return { ...s, startSeconds: start, endSeconds: end };
                           });
-                          setAiPlan({ ...aiPlan, subtitles: nextSubs });
+                          commitAiPlan({ ...aiPlan, subtitles: nextSubs });
                         }}
                         title={`Shift all subtitles by ${delta > 0 ? `+${delta}` : delta}s`}
                         className="rounded-md border border-white/10 bg-[#0b0b0d] px-2 py-1 text-[10px] font-semibold text-zinc-200 hover:bg-white/10 cursor-pointer"
@@ -2662,7 +2745,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                             endSeconds: Number(Math.max(s.startSeconds + 0.5, clampedEnd).toFixed(2)),
                           };
                         });
-                        setAiPlan({ ...aiPlan, subtitles: nextSubs });
+                        commitAiPlan({ ...aiPlan, subtitles: nextSubs });
                       }}
                       title="Keep every subtitle on screen 15% longer without overlapping"
                       className="rounded-md border border-white/10 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white hover:bg-white/20 cursor-pointer"
@@ -2681,7 +2764,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                           endSeconds: Number((start + 2.5).toFixed(2)),
                           text: "New subtitle line",
                         };
-                        setAiPlan({ ...aiPlan, subtitles: [...subs, newLine] });
+                        commitAiPlan({ ...aiPlan, subtitles: [...subs, newLine] });
                       }}
                       className="rounded-md border border-white/10 bg-white px-2 py-1 text-[10px] font-bold text-zinc-950 hover:bg-zinc-200 cursor-pointer"
                     >
@@ -2730,7 +2813,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                       };
                       const nextSubs = [...(aiPlan.subtitles || [])];
                       nextSubs.splice(segIdx, 1, firstPart, secondPart);
-                      setAiPlan({ ...aiPlan, subtitles: nextSubs });
+                      commitAiPlan({ ...aiPlan, subtitles: nextSubs });
                     };
 
                     const getNowSeconds = () => {
@@ -2761,7 +2844,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                             value={seg.text}
                             onChange={(e) => {
                               const nextText = e.target.value;
-                              setAiPlan({
+                              commitAiPlan({
                                 ...aiPlan,
                                 subtitles: (aiPlan.subtitles || []).map((s) =>
                                   s.id === seg.id ? { ...s, text: nextText } : s
@@ -2791,7 +2874,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                                 value={Number(seg.startSeconds.toFixed(1))}
                                 onChange={(e) => {
                                   const val = Math.max(0, Number(e.target.value) || 0);
-                                  setAiPlan({
+                                  commitAiPlan({
                                     ...aiPlan,
                                     subtitles: (aiPlan.subtitles || []).map((s) =>
                                       s.id === seg.id
@@ -2810,7 +2893,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                                 type="button"
                                 onClick={() => {
                                   const nowSec = getNowSeconds();
-                                  setAiPlan({
+                                  commitAiPlan({
                                     ...aiPlan,
                                     subtitles: (aiPlan.subtitles || []).map((s) =>
                                       s.id === seg.id
@@ -2844,7 +2927,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                                     seg.startSeconds + 0.3,
                                     Number(e.target.value) || seg.startSeconds + 0.5
                                   );
-                                  setAiPlan({
+                                  commitAiPlan({
                                     ...aiPlan,
                                     subtitles: (aiPlan.subtitles || []).map((s) =>
                                       s.id === seg.id ? { ...s, endSeconds: val } : s
@@ -2857,7 +2940,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                                 type="button"
                                 onClick={() => {
                                   const nowSec = Math.max(seg.startSeconds + 0.3, getNowSeconds());
-                                  setAiPlan({
+                                  commitAiPlan({
                                     ...aiPlan,
                                     subtitles: (aiPlan.subtitles || []).map((s) =>
                                       s.id === seg.id ? { ...s, endSeconds: nowSec } : s
@@ -2885,7 +2968,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setAiPlan({
+                                  commitAiPlan({
                                     ...aiPlan,
                                     subtitles: (aiPlan.subtitles || []).filter((s) => s.id !== seg.id),
                                   });
