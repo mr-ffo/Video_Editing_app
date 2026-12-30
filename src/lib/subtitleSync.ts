@@ -131,16 +131,41 @@ export async function detectSpeechRangesFromMediaUrl(
   mediaUrl: string
 ): Promise<Array<{ start: number; end: number }>> {
   if (typeof window === "undefined" || !mediaUrl) return [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
   try {
-    const res = await fetch(mediaUrl);
+    // Skip downloading huge remote MP4s into RAM — fall back to instant syllable sync
+    if (!mediaUrl.startsWith("blob:")) {
+      try {
+        const head = await fetch(mediaUrl, { method: "HEAD", signal: controller.signal });
+        const len = Number(head.headers.get("content-length") || 0);
+        if (len > 25 * 1024 * 1024) {
+          clearTimeout(timer);
+          return [];
+        }
+      } catch {
+        clearTimeout(timer);
+        return [];
+      }
+    }
+
+    const res = await fetch(mediaUrl, { signal: controller.signal });
     if (!res.ok) return [];
+    const contentLength = Number(res.headers.get("content-length") || 0);
+    if (contentLength > 25 * 1024 * 1024) return [];
+
     const buf = await res.arrayBuffer();
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return [];
     const ctx = new AudioCtx();
-    const decoded = await ctx.decodeAudioData(buf.slice(0));
+    const decoded = await Promise.race([
+      ctx.decodeAudioData(buf.slice(0)),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("decode timeout")), 3000)
+      ),
+    ]);
     await ctx.close().catch(() => {});
 
     const data = decoded.getChannelData(0);
@@ -193,5 +218,7 @@ export async function detectSpeechRangesFromMediaUrl(
     return ranges;
   } catch {
     return [];
+  } finally {
+    clearTimeout(timer);
   }
 }
