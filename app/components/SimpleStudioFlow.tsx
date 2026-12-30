@@ -2614,27 +2614,73 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               </div>
             </div>
 
-            {/* Spoken Subtitles (Seek & Inline Edit) */}
+            {/* Spoken Subtitles (Seek, Sync Offset & Inline Timing Edit) */}
             {aiPlan.subtitles && aiPlan.subtitles.length > 0 && (
-              <div className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    💬 Final Subtitles
-                  </h3>
-                  <span className="text-[10px] text-slate-500">
-                    Click time to seek • Edit text inline
-                  </span>
+              <div className="rounded-2xl border border-white/10 bg-[#141519] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                      Final Subtitles
+                    </h3>
+                    <span className="text-[10px] text-zinc-500">
+                      Subtitles running ahead? Shift them later or adjust start/end per line.
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {[-0.5, -0.2, 0.2, 0.5].map((delta) => (
+                      <button
+                        key={delta}
+                        type="button"
+                        onClick={() => {
+                          const nextSubs = (aiPlan.subtitles || []).map((s) => {
+                            const start = Math.max(0, Number((s.startSeconds + delta).toFixed(2)));
+                            const end = Math.max(start + 0.4, Number((s.endSeconds + delta).toFixed(2)));
+                            return { ...s, startSeconds: start, endSeconds: end };
+                          });
+                          setAiPlan({ ...aiPlan, subtitles: nextSubs });
+                        }}
+                        title={`Shift all subtitles by ${delta > 0 ? `+${delta}` : delta}s`}
+                        className="rounded-md border border-white/10 bg-[#0b0b0d] px-2 py-1 text-[10px] font-semibold text-zinc-200 hover:bg-white/10 cursor-pointer"
+                      >
+                        {delta > 0 ? `+${delta}s` : `${delta}s`}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const subs = aiPlan.subtitles || [];
+                        const nextSubs = subs.map((s, idx) => {
+                          const dur = Math.max(0.5, s.endSeconds - s.startSeconds);
+                          const nextStart = subs[idx + 1]?.startSeconds;
+                          const stretchedEnd = s.startSeconds + dur * 1.15;
+                          const clampedEnd =
+                            typeof nextStart === "number"
+                              ? Math.min(stretchedEnd, Math.max(s.endSeconds, nextStart - 0.05))
+                              : stretchedEnd;
+                          return {
+                            ...s,
+                            endSeconds: Number(Math.max(s.startSeconds + 0.5, clampedEnd).toFixed(2)),
+                          };
+                        });
+                        setAiPlan({ ...aiPlan, subtitles: nextSubs });
+                      }}
+                      title="Keep every subtitle on screen 15% longer without overlapping"
+                      className="rounded-md border border-white/10 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white hover:bg-white/20 cursor-pointer"
+                    >
+                      Slower +15%
+                    </button>
+                  </div>
                 </div>
-                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
                   {aiPlan.subtitles.map((seg) => (
                     <div
                       key={seg.id}
-                      className="flex items-center gap-2 rounded-lg border border-slate-800/80 bg-slate-950/70 px-2.5 py-1.5"
+                      className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 rounded-lg border border-white/10 bg-[#0b0b0d] px-2.5 py-1.5"
                     >
                       <button
                         type="button"
                         onClick={() => handleSeekSeconds(seg.startSeconds)}
-                        className="shrink-0 rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-blue-300 hover:bg-blue-500/30 cursor-pointer"
+                        className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-zinc-200 hover:bg-white/20 cursor-pointer"
                         title={`Seek to ${formatClock(seg.startSeconds)}`}
                       >
                         {formatClock(seg.startSeconds)}
@@ -2651,8 +2697,51 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                             ),
                           });
                         }}
-                        className="w-full bg-transparent text-xs text-slate-100 focus:outline-none focus:text-white"
+                        className="min-w-[140px] flex-1 bg-transparent text-xs text-zinc-100 focus:outline-none focus:text-white"
                       />
+                      <div className="flex shrink-0 items-center gap-1 text-[10px] text-zinc-400">
+                        <input
+                          type="number"
+                          step={0.1}
+                          min={0}
+                          value={Number(seg.startSeconds.toFixed(1))}
+                          onChange={(e) => {
+                            const val = Math.max(0, Number(e.target.value) || 0);
+                            setAiPlan({
+                              ...aiPlan,
+                              subtitles: (aiPlan.subtitles || []).map((s) =>
+                                s.id === seg.id
+                                  ? {
+                                      ...s,
+                                      startSeconds: val,
+                                      endSeconds: Math.max(val + 0.3, s.endSeconds),
+                                    }
+                                  : s
+                              ),
+                            });
+                          }}
+                          title="Start time (seconds)"
+                          className="w-12 rounded border border-white/10 bg-[#141519] px-1 py-0.5 text-center font-mono text-[10px] text-zinc-200 focus:outline-none focus:border-white/30"
+                        />
+                        <span>→</span>
+                        <input
+                          type="number"
+                          step={0.1}
+                          min={0.3}
+                          value={Number(seg.endSeconds.toFixed(1))}
+                          onChange={(e) => {
+                            const val = Math.max(seg.startSeconds + 0.3, Number(e.target.value) || seg.startSeconds + 0.5);
+                            setAiPlan({
+                              ...aiPlan,
+                              subtitles: (aiPlan.subtitles || []).map((s) =>
+                                s.id === seg.id ? { ...s, endSeconds: val } : s
+                              ),
+                            });
+                          }}
+                          title="End time (seconds)"
+                          className="w-12 rounded border border-white/10 bg-[#141519] px-1 py-0.5 text-center font-mono text-[10px] text-zinc-200 focus:outline-none focus:border-white/30"
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>
