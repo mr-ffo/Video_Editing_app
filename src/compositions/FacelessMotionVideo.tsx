@@ -545,20 +545,30 @@ const AnimatedGrowthChart: React.FC<{
   );
 };
 
+const SCENE_SECONDARY_ACCENTS = [
+  "#8b5cf6", // violet
+  "#06b6d4", // cyan
+  "#10b981", // emerald
+  "#f59e0b", // amber
+  "#ec4899", // pink
+  "#3b82f6", // blue
+];
+
 const MotionSceneCard: React.FC<{
   scene: FacelessScene;
   styleSheet: VideoStyleSheet;
   durationInFrames: number;
   isPortrait: boolean;
   showAvatar: boolean;
-}> = ({ scene, styleSheet, durationInFrames, isPortrait, showAvatar }) => {
+  sceneIndex: number;
+}> = ({ scene, styleSheet, durationInFrames, isPortrait, showAvatar, sceneIndex }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
   const enter = spring({
     frame,
     fps,
-    config: { damping: 14, stiffness: 220, mass: 0.7 },
+    config: { damping: 13, stiffness: 240, mass: 0.65 },
   });
 
   const exitFrames = Math.min(8, Math.floor(durationInFrames / 5));
@@ -569,43 +579,73 @@ const MotionSceneCard: React.FC<{
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
 
-  const opacity = Math.min(1, enter * 1.2) * exit;
-  const translateY = interpolate(enter, [0, 1], [34, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const scale = interpolate(enter, [0, 1], [0.93, 1], {
+  // Alternate 3 energetic entrance styles so cuts never feel repetitive
+  const transitionMode = sceneIndex % 3;
+  const opacity = Math.min(1, enter * 1.25) * exit;
+  const translateY =
+    transitionMode === 1
+      ? interpolate(enter, [0, 1], [72, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+      : interpolate(enter, [0, 1], [24, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const translateX =
+    transitionMode === 2
+      ? interpolate(enter, [0, 1], [sceneIndex % 2 === 0 ? -90 : 90, 0], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        })
+      : 0;
+  const scale =
+    transitionMode === 0
+      ? interpolate(enter, [0, 1], [1.14, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+      : interpolate(enter, [0, 1], [0.92, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+
+  // Quick accent flash sweep at scene cut
+  const cutFlash = interpolate(frame, [0, 4, 11], [0.38, 0.16, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
   const accent = styleSheet.accentHex || "#3b82f6";
+  const secondaryAccent = SCENE_SECONDARY_ACCENTS[sceneIndex % SCENE_SECONDARY_ACCENTS.length];
   const primary = styleSheet.primaryHex || "#f8fafc";
   const isLightBg = isLightColor(styleSheet.backgroundHex || "#05060a");
   const highlightMode = styleSheet.highlightMode || "glow";
   const isSelectionBox = highlightMode === "selection-box";
 
-  const headlineSize = isPortrait ? (isSelectionBox ? 64 : 76) : 68;
+  const isLocalSvg =
+    Boolean(scene.imageSrc) &&
+    (scene.imageSrc!.startsWith("/library/") || scene.imageSrc!.toLowerCase().endsWith(".svg"));
+
+  const headlineSize = isPortrait
+    ? isSelectionBox
+      ? 60
+      : isLocalSvg
+        ? 62
+        : 76
+    : isLocalSvg
+      ? 56
+      : 68;
   const subSize = isPortrait ? 30 : 26;
   const padX = isPortrait ? 68 : 110;
   // Lift content cleanly when the bottom-right 2D avatar presenter is enabled
   const paddingBottom = showAvatar ? (isPortrait ? 310 : 90) : 0;
 
   // Continuous smooth camera push-in so scenes never feel static after landing
-  const cameraDriftScale = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.0, 1.045], {
+  const cameraDriftScale = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.0, 1.055], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
   // Slow smooth Ken Burns zoom/pan motion for realistic scene imagery
-  const kbScale = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.0, 1.12], {
+  const kbScale = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.02, 1.16], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const kbX = interpolate(frame, [0, Math.max(1, durationInFrames)], [-10, 10], {
+  const kbX = interpolate(frame, [0, Math.max(1, durationInFrames)], [-16, 16], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
+
+  const svgFloatY = Math.sin(frame / 18 + sceneIndex) * 7;
 
   if (scene.sceneType === "kinetic") {
     const words =
@@ -640,14 +680,30 @@ const MotionSceneCard: React.FC<{
     );
   }
 
+  const resolvedImgSrc = scene.imageSrc
+    ? scene.imageSrc.startsWith("http") || scene.imageSrc.startsWith("data:")
+      ? scene.imageSrc
+      : staticFile(scene.imageSrc.replace(/^\/+/, ""))
+    : null;
+
   return (
     <AbsoluteFill style={{ opacity }}>
-      {/* Cinematic Ken Burns Visual Backdrop (when scene has an image) */}
-      {scene.imageSrc && (
+      {/* Per-scene atmospheric color wash so every scene feels visually fresh */}
+      <AbsoluteFill
+        style={{
+          background: isLightBg
+            ? `radial-gradient(circle at ${sceneIndex % 2 === 0 ? "18% 22%" : "82% 28%"}, ${secondaryAccent}22 0%, transparent 55%)`
+            : `radial-gradient(circle at ${sceneIndex % 2 === 0 ? "15% 20%" : "85% 25%"}, ${secondaryAccent}38 0%, transparent 56%)`,
+          pointerEvents: "none",
+        }}
+      />
+
+      {/* Cinematic Ken Burns Visual Backdrop (for raster photos — clearly visible!) */}
+      {resolvedImgSrc && !isLocalSvg && (
         <AbsoluteFill style={{ overflow: "hidden" }}>
           {/* eslint-disable-next-line @remotion/warn-native-media-tag */}
           <img
-            src={scene.imageSrc.startsWith("http") || scene.imageSrc.startsWith("data:") ? scene.imageSrc : staticFile(scene.imageSrc)}
+            src={resolvedImgSrc}
             alt=""
             onError={(e) => {
               e.currentTarget.style.display = "none";
@@ -656,18 +712,29 @@ const MotionSceneCard: React.FC<{
               width: "100%",
               height: "100%",
               objectFit: "cover",
-              opacity: isLightBg ? 0.14 : 0.34,
+              opacity: isLightBg ? 0.24 : 0.52,
               transform: `scale(${kbScale}) translateX(${kbX}px)`,
             }}
           />
           <AbsoluteFill
             style={{
               background: isLightBg
-                ? "linear-gradient(180deg, rgba(247,245,239,0.82) 0%, rgba(247,245,239,0.68) 45%, rgba(247,245,239,0.92) 100%)"
-                : "linear-gradient(180deg, rgba(5,6,10,0.68) 0%, rgba(5,6,10,0.45) 45%, rgba(5,6,10,0.88) 100%)",
+                ? "linear-gradient(180deg, rgba(247,245,239,0.72) 0%, rgba(247,245,239,0.52) 45%, rgba(247,245,239,0.84) 100%)"
+                : "linear-gradient(180deg, rgba(5,6,10,0.52) 0%, rgba(5,6,10,0.34) 45%, rgba(5,6,10,0.76) 100%)",
             }}
           />
         </AbsoluteFill>
+      )}
+
+      {/* Brief punchy cut flash sweep */}
+      {cutFlash > 0.01 && (
+        <AbsoluteFill
+          style={{
+            background: `linear-gradient(135deg, ${accent} 0%, ${secondaryAccent} 100%)`,
+            opacity: cutFlash,
+            pointerEvents: "none",
+          }}
+        />
       )}
 
       <AbsoluteFill
@@ -680,9 +747,42 @@ const MotionSceneCard: React.FC<{
           paddingRight: padX,
           paddingBottom,
           textAlign: "center",
-          transform: `translateY(${translateY}px) scale(${scale * cameraDriftScale})`,
+          transform: `translate(${translateX}px, ${translateY}px) scale(${scale * cameraDriftScale})`,
         }}
       >
+        {/* Crisp Floating Hero Visual Card for local bundled Illos / unDraw SVGs */}
+        {resolvedImgSrc && isLocalSvg && (
+          <div
+            style={{
+              marginBottom: isPortrait ? 30 : 22,
+              padding: isPortrait ? 20 : 16,
+              borderRadius: 28,
+              backgroundColor: isLightBg ? "rgba(255,255,255,0.92)" : "rgba(15,23,42,0.78)",
+              border: `1.5px solid ${accent}66`,
+              boxShadow: `0 20px 60px rgba(0,0,0,0.45), 0 0 36px ${secondaryAccent}33`,
+              transform: `translateY(${svgFloatY}px)`,
+              maxWidth: isPortrait ? 520 : 420,
+              width: "100%",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            {/* eslint-disable-next-line @remotion/warn-native-media-tag */}
+            <img
+              src={resolvedImgSrc}
+              alt=""
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+              }}
+              style={{
+                width: "100%",
+                maxHeight: isPortrait ? 290 : 210,
+                objectFit: "contain",
+              }}
+            />
+          </div>
+        )}
       {/* Eyebrow Badge */}
       {scene.eyebrow && (
         <div
@@ -1020,15 +1120,76 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
 
   return (
     <AbsoluteFill style={{ backgroundColor: bg, overflow: "hidden" }}>
-      {/* Subtle architectural grid background */}
+      {/* Live scrolling architectural grid background */}
       <AbsoluteFill
         style={{
           backgroundImage: isLightBg
-            ? "linear-gradient(rgba(15,23,42,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(15,23,42,0.06) 1px, transparent 1px)"
-            : "linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)",
+            ? "linear-gradient(rgba(15,23,42,0.065) 1px, transparent 1px), linear-gradient(90deg, rgba(15,23,42,0.065) 1px, transparent 1px)"
+            : "linear-gradient(rgba(255,255,255,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px)",
           backgroundSize: "54px 54px",
+          backgroundPosition: `${(frame * 0.4) % 54}px ${(frame * 0.65) % 54}px`,
         }}
       />
+
+      {/* Subtle rotating orbital geometry rings for continuous motion depth */}
+      <div
+        style={{
+          position: "absolute",
+          top: "50%",
+          left: "50%",
+          width: isPortrait ? 860 : 980,
+          height: isPortrait ? 860 : 980,
+          marginLeft: isPortrait ? -430 : -490,
+          marginTop: isPortrait ? -430 : -490,
+          borderRadius: 9999,
+          border: `1px dashed ${accent}${isLightBg ? "20" : "24"}`,
+          transform: `rotate(${frame * 0.14}deg)`,
+          pointerEvents: "none",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          top: "50%",
+          left: "50%",
+          width: isPortrait ? 600 : 680,
+          height: isPortrait ? 600 : 680,
+          marginLeft: isPortrait ? -300 : -340,
+          marginTop: isPortrait ? -300 : -340,
+          borderRadius: 9999,
+          border: `1px solid ${SCENE_SECONDARY_ACCENTS[activePoseIndex % SCENE_SECONDARY_ACCENTS.length]}${isLightBg ? "18" : "22"}`,
+          transform: `rotate(${-frame * 0.22}deg)`,
+          pointerEvents: "none",
+        }}
+      />
+
+      {/* Deterministic floating glowing spark/bokeh particles */}
+      {Array.from({ length: 14 }).map((_, i) => {
+        const px = ((i * 19.3 + 7) % 94) + 3;
+        const speed = 0.08 + (i % 4) * 0.04;
+        const py = 108 - ((frame * speed + i * 17) % 116);
+        const size = 4 + (i % 3) * 4;
+        const pColor = i % 2 === 0 ? accent : SCENE_SECONDARY_ACCENTS[(i + activePoseIndex) % SCENE_SECONDARY_ACCENTS.length];
+        const pOpacity = isLightBg ? 0.2 : 0.22 + (i % 3) * 0.12;
+        return (
+          <div
+            key={`pt-${i}`}
+            style={{
+              position: "absolute",
+              left: `${px}%`,
+              top: `${py}%`,
+              width: size,
+              height: size,
+              borderRadius: 9999,
+              backgroundColor: pColor,
+              boxShadow: `0 0 ${size * 3}px ${pColor}`,
+              opacity: pOpacity,
+              transform: `translateX(${Math.sin(frame / 35 + i * 1.7) * 18}px)`,
+              pointerEvents: "none",
+            }}
+          />
+        );
+      })}
 
       {/* Style-Specific Visual Stage (mg-styles-15) */}
       {styleSheet.id === "aurora-glass" ? (
@@ -1204,6 +1365,7 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
             durationInFrames={dur}
             isPortrait={isPortrait}
             showAvatar={showAvatar}
+            sceneIndex={idx}
           />
           {scene.voiceoverSrc && (
             <Audio

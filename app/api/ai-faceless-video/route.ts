@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "../../../src/lib/serverAuth";
 import { extractJsonObject, postJsonIPv4 } from "../../../src/lib/geminiHttp";
+import bundledAssets from "../../../src/data/bundledAssets.json";
 import {
   formatStyleSheetForPrompt,
   getStyleSheetById,
@@ -32,9 +33,57 @@ const VALID_SCENE_TYPES: FacelessSceneType[] = [
   "code",
   "quote",
   "cta",
+  "kinetic",
+  "scramble",
 ];
 
 const VALID_SFX: FacelessSfxKind[] = ["impact", "whoosh", "pop", "none"];
+
+interface BundledAssetEntry {
+  id: string;
+  title: string;
+  summary: string;
+  provider: string;
+  theme: string;
+  src: string;
+}
+
+const STOP_WORDS = new Set([
+  "the", "and", "for", "with", "that", "this", "from", "your", "into", "over",
+  "more", "than", "when", "what", "will", "make", "just", "like", "have", "they",
+  "about", "been", "most", "some", "also", "very", "only", "here", "does",
+]);
+
+function pickBundledAssetForScene(text: string, usedIds: Set<string>): string | null {
+  const tokens = text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+  if (tokens.length === 0) return null;
+
+  let best: BundledAssetEntry | null = null;
+  let bestScore = 0;
+
+  for (const entry of bundledAssets as BundledAssetEntry[]) {
+    if (usedIds.has(entry.id)) continue;
+    const hay = `${entry.title} ${entry.summary} ${entry.theme}`.toLowerCase();
+    let score = 0;
+    for (const t of tokens) {
+      if (entry.title.toLowerCase().includes(t)) score += 3;
+      else if (hay.includes(t)) score += 1;
+    }
+    if (entry.provider === "illos") score += 0.5; // prefer animated Illos SVGs slightly
+    if (score > bestScore && score >= 3) {
+      bestScore = score;
+      best = entry;
+    }
+  }
+
+  if (!best) return null;
+  usedIds.add(best.id);
+  return best.src;
+}
 
 function buildFreeVisualUrl(prompt: string, aspectRatio: AspectRatio, seed: number): string {
   const w = aspectRatio === "16:9" ? 1280 : aspectRatio === "1:1" ? 1024 : 768;
@@ -63,6 +112,7 @@ function sanitizeFacelessPlan(
     customNotes: customStyleNotes?.trim() || undefined,
   };
 
+  const usedBundledIds = new Set<string>();
   const rawScenes = Array.isArray(raw.scenes) ? raw.scenes : [];
   const scenes: FacelessScene[] = rawScenes
     .slice(0, 50)
@@ -75,9 +125,9 @@ function sanitizeFacelessPlan(
           : "bullets";
       const sfx = VALID_SFX.includes(s.sfx as FacelessSfxKind)
         ? (s.sfx as FacelessSfxKind)
-        : sceneType === "hook" || sceneType === "cta"
+        : sceneType === "hook" || sceneType === "cta" || sceneType === "kinetic"
           ? "impact"
-          : sceneType === "stat" || sceneType === "flow" || sceneType === "gauge"
+          : sceneType === "stat" || sceneType === "flow" || sceneType === "gauge" || sceneType === "scramble"
             ? "whoosh"
             : "pop";
       const dur = Number(s.durationSeconds);
@@ -98,11 +148,16 @@ function sanitizeFacelessPlan(
         typeof s.visualPrompt === "string" && s.visualPrompt.trim()
           ? s.visualPrompt.trim().slice(0, 200)
           : headline;
+      const eyebrow = typeof s.eyebrow === "string" && s.eyebrow.trim() ? s.eyebrow.trim().slice(0, 40) : undefined;
+      const bundledMatch = pickBundledAssetForScene(
+        `${eyebrow || ""} ${headline} ${visualPrompt} ${narration}`,
+        usedBundledIds
+      );
 
       return {
         id: `fm-${idx + 1}`,
         sceneType,
-        eyebrow: typeof s.eyebrow === "string" && s.eyebrow.trim() ? s.eyebrow.trim().slice(0, 40) : undefined,
+        eyebrow,
         headline,
         subtext,
         highlightWord:
@@ -111,7 +166,7 @@ function sanitizeFacelessPlan(
             : undefined,
         narration,
         visualPrompt,
-        imageSrc: buildFreeVisualUrl(visualPrompt, aspectRatio, 100 + idx * 17),
+        imageSrc: bundledMatch || buildFreeVisualUrl(visualPrompt, aspectRatio, 100 + idx * 17),
         items: Array.isArray(s.items)
           ? s.items.map((x) => String(x).trim()).filter(Boolean).slice(0, 5)
           : undefined,
@@ -268,10 +323,10 @@ ${styleGuideText}
 
 RULES:
 1. Return STRICT JSON only (no markdown fences, no commentary).
-2. Mix scene types for visual variety: "hook", "stat", "gauge", "chart", "bullets", "flow", "code", "quote", "cta". NEVER use the same "sceneType" twice in a row (motionmaxxing anti-slop pacing).
+2. Mix scene types for high-energy visual variety: "hook", "kinetic" (stacked beat-drop words — great for punchy statements!), "scramble" (cyber decrypt reveal — great for secrets/tech terms!), "stat", "gauge", "chart", "bullets", "flow", "code", "quote", "cta". NEVER use the same "sceneType" twice in a row (motionmaxxing anti-slop pacing). Include at least one "kinetic" or "scramble" scene for energy.
 3. Pick 1 strong "highlightWord" that appears verbatim inside "headline".
 4. Write a vivid photorealistic "visualPrompt" for EACH scene describing a dark, modern, cinematic photo/illustration matching that exact scene (no text inside the image).
-5. Assign fitting "sfx": "impact" (hook/cta), "whoosh" (stat/flow/gauge/chart), or "pop" (bullets/code).
+5. Assign fitting "sfx": "impact" (hook/cta/kinetic), "whoosh" (stat/flow/gauge/chart/scramble), or "pop" (bullets/code).
 
 JSON SCHEMA:
 {
