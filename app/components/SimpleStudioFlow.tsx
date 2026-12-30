@@ -2713,26 +2713,36 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       {renderProjectsAndLibraryBar()}
       {renderLibraryModal()}
 
-      {/* Intro Heading */}
-      <div className="text-center space-y-1.5">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-[11px] font-semibold text-blue-300">
-          ✨ Caption-First AI Video Editor
-        </span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-          Let&apos;s Edit Your Video
+      {/* Compact CapCut / Edits-Style Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+          🎬 Upload &amp; Edit
         </h1>
-        <p className="text-xs sm:text-sm text-slate-400">
-          Name your project, upload once (auto-saved to cloud), pick keywords to pop up, and let Gemini edit while you focus on creating.
-        </p>
+        <div className="flex items-center rounded-xl border border-slate-800 bg-slate-950/90 p-0.5 text-[11px]">
+          {(["9:16", "16:9", "1:1"] as AspectRatio[]).map((ratio) => (
+            <button
+              key={ratio}
+              type="button"
+              onClick={() => setAspectRatio(ratio)}
+              className={`rounded-lg px-2.5 py-1 font-bold transition-colors cursor-pointer ${
+                aspectRatio === ratio
+                  ? "bg-blue-600 text-white"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              {ratio}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Stepper */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      {/* Minimal Pill Stepper */}
+      <div className="grid grid-cols-4 gap-1.5">
         {[
-          { num: 1, label: "1. Video" },
-          { num: 2, label: "2. Captions & Keywords" },
-          { num: 3, label: "3. About & Hooks" },
-          { num: 4, label: "4. Pop-Ups & Edits" },
+          { num: 1, label: "Video" },
+          { num: 2, label: "Captions" },
+          { num: 3, label: "Hooks" },
+          { num: 4, label: "Style" },
         ].map((item) => {
           const active = step === item.num;
           const done = step > item.num;
@@ -2741,15 +2751,15 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               key={item.num}
               type="button"
               onClick={() => setStep(item.num as SetupStep)}
-              className={`rounded-xl border px-3 py-2 text-xs font-bold transition-all cursor-pointer ${
+              className={`rounded-full border px-2 py-1.5 text-[11px] font-bold transition-all cursor-pointer truncate ${
                 active
-                  ? "border-blue-500 bg-blue-600/20 text-white shadow-md shadow-blue-500/10"
+                  ? "border-blue-500 bg-blue-600 text-white shadow-sm"
                   : done
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                  : "border-slate-800 bg-slate-900/50 text-slate-400 hover:text-slate-200"
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                  : "border-slate-800 bg-slate-900/60 text-slate-400 hover:text-slate-200"
               }`}
             >
-              {done ? `✓ ${item.label.slice(3)}` : item.label}
+              {done ? `✓ ${item.label}` : `${item.num}. ${item.label}`}
             </button>
           );
         })}
@@ -2762,28 +2772,16 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       )}
 
       {/* Active Step Card */}
-      <div className="rounded-3xl border border-slate-800/80 bg-slate-900/60 p-6 sm:p-8 shadow-2xl backdrop-blur-xl space-y-6">
+      <div className="rounded-3xl border border-slate-800/80 bg-slate-900/65 p-5 sm:p-6 shadow-2xl backdrop-blur-xl space-y-5">
         {step === 1 && (
-          <div className="space-y-5">
-            <div>
-              <h2 className="text-lg font-bold text-white">1. Name &amp; upload your video project</h2>
-              <p className="text-xs text-slate-400 mt-1">
-                Everything you upload and edit saves automatically so you never have to re-upload after refreshing or updates.
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-200">
-                Project Name <span className="text-slate-400 font-normal">(name it before uploading)</span>
-              </label>
-              <input
-                type="text"
-                value={projectName}
-                onChange={(e) => setProjectName(e.target.value)}
-                placeholder="e.g. AWS S3 Glacier Tutorial"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm font-medium text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
-              />
-            </div>
+          <div className="space-y-4">
+            <input
+              type="text"
+              value={projectName}
+              onChange={(e) => setProjectName(e.target.value)}
+              placeholder="Project name (e.g. AWS Tutorial)"
+              className="w-full rounded-xl border border-slate-700/80 bg-slate-950/90 px-3.5 py-2.5 text-sm font-semibold text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+            />
 
             <div
               onDragOver={(e) => {
@@ -2895,22 +2893,22 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                 onClick={handleUseSampleVideo}
                 className="text-xs font-medium text-blue-400 hover:text-blue-300 underline underline-offset-4 cursor-pointer disabled:opacity-40"
               >
-                Or try with built-in sample video
+                Or try sample video
               </button>
 
               <button
                 type="button"
                 disabled={!canProceedStep1 || isTranscribing}
                 onClick={() => extractCaptionsForCurrentVideo()}
-                className="flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-xs font-bold text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
+                className="flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
               >
                 {isTranscribing ? (
                   <>
                     <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                    <span>{transcribeProgress || "Listening & extracting all subtitles..."}</span>
+                    <span>{transcribeProgress || "Extracting captions..."}</span>
                   </>
                 ) : (
-                  <span>Next: Extract Captions →</span>
+                  <span>Next: Auto Captions →</span>
                 )}
               </button>
             </div>
