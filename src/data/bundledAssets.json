@@ -1,0 +1,1090 @@
+[
+  {
+    "id": "illos-shader-vector-search",
+    "title": "Vector search",
+    "summary": "a query lands among your vectors, and the nearest cluster lights up with its score.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-vector-search.svg"
+  },
+  {
+    "id": "illos-shader-rate-limit",
+    "title": "Rate limiting",
+    "summary": "traffic runs under the limit, and the burst above it is refused.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-rate-limit.svg"
+  },
+  {
+    "id": "illos-shader-streaming-tokens",
+    "title": "Streaming tokens",
+    "summary": "the answer streams in chunks, and the response writes itself out line by line.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-streaming-tokens.svg"
+  },
+  {
+    "id": "illos-shader-cache-layer",
+    "title": "Cache layer",
+    "summary": "a hit comes straight back from the cache, and a miss goes on to the database.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-cache-layer.svg"
+  },
+  {
+    "id": "illos-shader-load-balancer",
+    "title": "Load balancer",
+    "summary": "traffic comes in one door, and the balancer spreads it across the servers in turn.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-load-balancer.svg"
+  },
+  {
+    "id": "illos-shader-autoscaling",
+    "title": "Autoscaling",
+    "summary": "as load rises new instances bud off it, and as it falls they fold back in.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-autoscaling.svg"
+  },
+  {
+    "id": "illos-shader-cdn-cache",
+    "title": "CDN cache",
+    "summary": "content waits at edges near your users, so each request is answered close by.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-cdn-cache.svg"
+  },
+  {
+    "id": "illos-shader-data-pipeline",
+    "title": "Data pipeline",
+    "summary": "raw data flows in messy and leaves clean, combed calmer at every stage.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-data-pipeline.svg"
+  },
+  {
+    "id": "illos-shader-queue-backlog",
+    "title": "Queue backlog",
+    "summary": "jobs pour in faster than workers drain them, then the backlog levels off.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-queue-backlog.svg"
+  },
+  {
+    "id": "illos-shader-webhook-fanout",
+    "title": "Webhook fan-out",
+    "summary": "one event rings out from the source and lands on every subscriber at once.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-webhook-fanout.svg"
+  },
+  {
+    "id": "illos-shader-billing-basin",
+    "title": "Usage billing",
+    "summary": "usage fills the basin day by day, and at the month's end it drains into the invoice.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-billing-basin.svg"
+  },
+  {
+    "id": "illos-shader-rag",
+    "title": "RAG answer",
+    "summary": "the closest pages are pulled in, and the answer is written from them with citations.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-rag.svg"
+  },
+  {
+    "id": "illos-shader-dns",
+    "title": "DNS lookup",
+    "summary": "the resolver asks the root, then COM, then the domain, and the address comes back.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-dns.svg"
+  },
+  {
+    "id": "illos-shader-failover",
+    "title": "Failover",
+    "summary": "the primary region goes dark, and the router sends every request to the standby.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-failover.svg"
+  },
+  {
+    "id": "illos-shader-ddos-shield",
+    "title": "DDoS shield",
+    "summary": "a flood of requests breaks on the shield, and the one real request gets through.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-ddos-shield.svg"
+  },
+  {
+    "id": "illos-shader-data-warehouse",
+    "title": "Data warehouse",
+    "summary": "raw data from three sources is cleaned into rows, and one query reads across all three.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-data-warehouse.svg"
+  },
+  {
+    "id": "illos-shader-tool-calls",
+    "title": "Tool calls",
+    "summary": "the agent calls search, code and calendar in turn, ticking off each step of the task.",
+    "provider": "illos",
+    "theme": "Shader",
+    "src": "/library/illos/shader-tool-calls.svg"
+  },
+  {
+    "id": "illos-hud-edge",
+    "title": "Edge network",
+    "summary": "requests reach the nearest edge of your network, wherever they start.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-edge.svg"
+  },
+  {
+    "id": "illos-hud-monitoring",
+    "title": "Monitoring",
+    "summary": "a sweep checks every service, and the one in trouble raises an alert.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-monitoring.svg"
+  },
+  {
+    "id": "illos-hud-search",
+    "title": "Search index",
+    "summary": "a query drops through the index and finds its match.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-search.svg"
+  },
+  {
+    "id": "illos-hud-traffic",
+    "title": "Traffic map",
+    "summary": "requests flow along the routes of your map, busiest first.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-traffic.svg"
+  },
+  {
+    "id": "illos-hud-orbit",
+    "title": "Scheduler",
+    "summary": "a job rides its schedule and fires each run on time.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-orbit.svg"
+  },
+  {
+    "id": "illos-hud-signals",
+    "title": "Event broadcast",
+    "summary": "one event goes out, and every subscriber receives it.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-signals.svg"
+  },
+  {
+    "id": "illos-hud-cost-meter",
+    "title": "Cost meter",
+    "summary": "spend climbs toward the budget, and a forecast mark shows where the month will end.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-cost-meter.svg"
+  },
+  {
+    "id": "illos-hud-latency-heatmap",
+    "title": "Latency heatmap",
+    "summary": "cells warm where requests are slow, and the hottest route is flagged with its p99.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-latency-heatmap.svg"
+  },
+  {
+    "id": "illos-hud-incident-timeline",
+    "title": "Incident timeline",
+    "summary": "an alert fires on the timeline, and the incident runs to resolved fifteen minutes later.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-incident-timeline.svg"
+  },
+  {
+    "id": "illos-hud-log-stream",
+    "title": "Log stream",
+    "summary": "log lines scroll past, and the one error is caught and pinned.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-log-stream.svg"
+  },
+  {
+    "id": "illos-hud-billing-stack",
+    "title": "Usage billing",
+    "summary": "a month of daily usage adds up, and only on day 30 does the invoice print its total.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-billing-stack.svg"
+  },
+  {
+    "id": "illos-hud-alerts",
+    "title": "Alerts",
+    "summary": "a metric crosses its threshold, the bell rings, and one key press acknowledges it.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-alerts.svg"
+  },
+  {
+    "id": "illos-hud-threat-detection",
+    "title": "Threat detection",
+    "summary": "the scan sweeps the network, finds the packet that does not belong, and cages it.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-threat-detection.svg"
+  },
+  {
+    "id": "illos-hud-server-health",
+    "title": "Server health",
+    "summary": "a job heats the server up, and its fans spin up to bring the temperature down.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-server-health.svg"
+  },
+  {
+    "id": "illos-hud-api-status",
+    "title": "API status",
+    "summary": "an endpoint's latency crosses the SLO, its light turns red, and the next check clears it.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-api-status.svg"
+  },
+  {
+    "id": "illos-hud-audit-log",
+    "title": "Audit log",
+    "summary": "every action is printed on the tape with who and when, and wound onto a locked spool.",
+    "provider": "illos",
+    "theme": "HUD",
+    "src": "/library/illos/hud-audit-log.svg"
+  },
+  {
+    "id": "illos-isometric-queue",
+    "title": "Queue",
+    "summary": "jobs wait their turn, and the worker takes the next one.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-queue.svg"
+  },
+  {
+    "id": "illos-isometric-billing",
+    "title": "Usage billing",
+    "summary": "usage stacks up in the meter, and at the end of the month it prints the invoice.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-billing.svg"
+  },
+  {
+    "id": "illos-isometric-cron",
+    "title": "Cron jobs",
+    "summary": "the clock reaches each mark and stamps a job onto the belt, right on schedule.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-cron.svg"
+  },
+  {
+    "id": "illos-isometric-email",
+    "title": "Email delivery",
+    "summary": "letters land in their pigeonholes, and one comes back as a bounce.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-email.svg"
+  },
+  {
+    "id": "illos-isometric-uploads",
+    "title": "File uploads",
+    "summary": "a file splits into chunks that drop down the chute and come back together in storage.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-uploads.svg"
+  },
+  {
+    "id": "illos-isometric-notifications",
+    "title": "Notifications",
+    "summary": "the bell rings and a card lands on top of the stack on the phone.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-notifications.svg"
+  },
+  {
+    "id": "illos-isometric-version-control",
+    "title": "Version control",
+    "summary": "a branch leaves main, picks up a commit and merges back in.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-version-control.svg"
+  },
+  {
+    "id": "illos-isometric-migration",
+    "title": "Database migration",
+    "summary": "rows move from the old table into the new one and pick up the new column on the way.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-migration.svg"
+  },
+  {
+    "id": "illos-isometric-image-processing",
+    "title": "Image processing",
+    "summary": "a photo goes into the press and comes out in three sizes.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-image-processing.svg"
+  },
+  {
+    "id": "illos-isometric-analytics",
+    "title": "Analytics funnel",
+    "summary": "events drop through the funnel, and the chart rises bar by bar.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-analytics.svg"
+  },
+  {
+    "id": "illos-isometric-database",
+    "title": "Database",
+    "summary": "a query goes in, the read head climbs to the right tier, and the rows come back out.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-database.svg"
+  },
+  {
+    "id": "illos-isometric-firewall",
+    "title": "Firewall",
+    "summary": "the rule plate lets port 443 through the gate and drops port 23 into the box below.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-firewall.svg"
+  },
+  {
+    "id": "illos-isometric-encryption",
+    "title": "Encryption",
+    "summary": "a readable card goes in and comes out sealed, and only the key opens it again.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-encryption.svg"
+  },
+  {
+    "id": "illos-isometric-two-factor",
+    "title": "Two-factor sign-in",
+    "summary": "a fresh code shows on the token, and the lock opens only once it is keyed in.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-two-factor.svg"
+  },
+  {
+    "id": "illos-isometric-containers",
+    "title": "Containers",
+    "summary": "the crane lowers a new container into the host, and its light comes on as it runs.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-containers.svg"
+  },
+  {
+    "id": "illos-isometric-api-gateway",
+    "title": "API gateway",
+    "summary": "each request is checked at the gateway and turned toward the service it belongs to.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-api-gateway.svg"
+  },
+  {
+    "id": "illos-isometric-ci-pipeline",
+    "title": "CI pipeline",
+    "summary": "a commit rides through build, test and ship, and each check lights as it passes.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-ci-pipeline.svg"
+  },
+  {
+    "id": "illos-isometric-activity-ridgeline",
+    "title": "Activity ridgeline",
+    "summary": "three people's hours for the week draw on as profiles, and a pin marks the peak.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-activity-ridgeline.svg"
+  },
+  {
+    "id": "illos-isometric-project-bars",
+    "title": "Project bars",
+    "summary": "three projects sink into the plate and rise again, each block as tall as its hours.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-project-bars.svg"
+  },
+  {
+    "id": "illos-isometric-task-stacks",
+    "title": "Task stacks",
+    "summary": "a task leaves the stack in progress, crosses over and lands on the completed stack.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-task-stacks.svg"
+  },
+  {
+    "id": "illos-isometric-storage-gauge",
+    "title": "Storage gauge",
+    "summary": "the level drops, two uploads fill it again, and the slider on the ruler follows.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-storage-gauge.svg"
+  },
+  {
+    "id": "illos-isometric-credit-block",
+    "title": "Credit block",
+    "summary": "three pieces land on the block, and the credits used rise from 300 to 562.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-credit-block.svg"
+  },
+  {
+    "id": "illos-isometric-record-drawers",
+    "title": "Record drawers",
+    "summary": "a query runs, and the orders drawer slides shut and opens again with the rows.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-record-drawers.svg"
+  },
+  {
+    "id": "illos-isometric-agent-seats",
+    "title": "Agent seats",
+    "summary": "a new agent comes down onto the fourth of five seats.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-agent-seats.svg"
+  },
+  {
+    "id": "illos-isometric-memory-grid",
+    "title": "Memory grid",
+    "summary": "three more blocks land on the grid, and ten of the twelve seats are filled.",
+    "provider": "illos",
+    "theme": "Isometric",
+    "src": "/library/illos/isometric-memory-grid.svg"
+  },
+  {
+    "id": "illos-interface-api-key-copy",
+    "title": "API key copy",
+    "summary": "one click copies the secret key, and the button confirms it.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-api-key-copy.svg"
+  },
+  {
+    "id": "illos-interface-appearance-theme",
+    "title": "Appearance",
+    "summary": "a click switches the theme, and the preview follows.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-appearance-theme.svg"
+  },
+  {
+    "id": "illos-interface-calendar-booking",
+    "title": "Calendar booking",
+    "summary": "a visitor picks a time, and the call is booked on the spot.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-calendar-booking.svg"
+  },
+  {
+    "id": "illos-interface-command-menu",
+    "title": "Command menu",
+    "summary": "type three letters and the right command is ready for Enter.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-command-menu.svg"
+  },
+  {
+    "id": "illos-interface-comment-mention",
+    "title": "Comment mention",
+    "summary": "a teammate is mentioned, and the comment lands in the thread.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-comment-mention.svg"
+  },
+  {
+    "id": "illos-interface-feature-flag",
+    "title": "Feature flag",
+    "summary": "a new feature goes out to half the users, saved with one click.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-feature-flag.svg"
+  },
+  {
+    "id": "illos-interface-invoice-reminder",
+    "title": "Invoice reminder",
+    "summary": "an overdue invoice gets a reminder in one click.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-invoice-reminder.svg"
+  },
+  {
+    "id": "illos-interface-notification-inbox",
+    "title": "Notification inbox",
+    "summary": "two unread updates clear with a single click.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-notification-inbox.svg"
+  },
+  {
+    "id": "illos-interface-requests-chart",
+    "title": "Requests chart",
+    "summary": "pick a day on the chart to see its request count.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-requests-chart.svg"
+  },
+  {
+    "id": "illos-interface-role-permissions",
+    "title": "Role permissions",
+    "summary": "one tick in the grid lets editors delete.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-role-permissions.svg"
+  },
+  {
+    "id": "illos-interface-search-filters",
+    "title": "Search filters",
+    "summary": "one filter narrows the results to the docs you need.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-search-filters.svg"
+  },
+  {
+    "id": "illos-interface-settings-toggle",
+    "title": "Settings toggle",
+    "summary": "two-step sign-in switches on with a single toggle.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-settings-toggle.svg"
+  },
+  {
+    "id": "illos-interface-task-board",
+    "title": "Task board",
+    "summary": "a task moves to Done, and both columns count it.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-task-board.svg"
+  },
+  {
+    "id": "illos-interface-team-invite",
+    "title": "Team invite",
+    "summary": "type an address, press Invite, and the invite joins the team list.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-team-invite.svg"
+  },
+  {
+    "id": "illos-interface-usage-meter",
+    "title": "Usage meter",
+    "summary": "the meter shows how much of the month's API calls are used.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-usage-meter.svg"
+  },
+  {
+    "id": "illos-interface-free-trial",
+    "title": "Start a free trial",
+    "summary": "each tick of the clock fills the next day of a seven-day trial.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-free-trial.svg"
+  },
+  {
+    "id": "illos-interface-first-website",
+    "title": "Add your first website",
+    "summary": "a domain is typed in, Add is clicked, and the site joins the list.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-first-website.svg"
+  },
+  {
+    "id": "illos-interface-ai-crawler-tracking",
+    "title": "AI crawler tracking",
+    "summary": "an AI crawler fetches a page, and the visit lands in the log.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-ai-crawler-tracking.svg"
+  },
+  {
+    "id": "illos-interface-no-assistants",
+    "title": "No assistants connected",
+    "summary": "a URL is pasted into an AI tool, and the assistant connects.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-no-assistants.svg"
+  },
+  {
+    "id": "illos-interface-no-api-keys",
+    "title": "No API keys",
+    "summary": "a new API key is added and copied with one click.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-no-api-keys.svg"
+  },
+  {
+    "id": "illos-interface-no-search-results",
+    "title": "No search results",
+    "summary": "a search narrows piece by piece until nothing is left.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-no-search-results.svg"
+  },
+  {
+    "id": "illos-interface-report-unavailable",
+    "title": "Report unavailable",
+    "summary": "the linked report is missing, so another one is picked instead.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-report-unavailable.svg"
+  },
+  {
+    "id": "illos-interface-error-loading-page",
+    "title": "Error loading page",
+    "summary": "the page tries to load again, fails, and points to refresh.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-error-loading-page.svg"
+  },
+  {
+    "id": "illos-interface-page-not-found",
+    "title": "Page not found",
+    "summary": "on a 404 page, home leads out, and back returns to the missing page.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-page-not-found.svg"
+  },
+  {
+    "id": "illos-interface-choose-plan",
+    "title": "Choose a plan",
+    "summary": "a click picks a plan, and the ring moves to it.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-choose-plan.svg"
+  },
+  {
+    "id": "illos-interface-no-live-visitors",
+    "title": "No live visitors",
+    "summary": "a visitor arrives, the live dot pulses, and they join the list.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-no-live-visitors.svg"
+  },
+  {
+    "id": "illos-interface-first-funnel",
+    "title": "First funnel",
+    "summary": "a visitor walks the path, and each step's bar fills a little shorter.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-first-funnel.svg"
+  },
+  {
+    "id": "illos-interface-first-goal",
+    "title": "First goal",
+    "summary": "a goal switches what it measures, and its stats refresh.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-first-goal.svg"
+  },
+  {
+    "id": "illos-interface-revenue-setup",
+    "title": "Revenue not set up",
+    "summary": "a refund and a purchase move a page's share of revenue down and back up.",
+    "provider": "illos",
+    "theme": "Interface",
+    "src": "/library/illos/interface-revenue-setup.svg"
+  },
+  {
+    "id": "undraw-secure-server",
+    "title": "Secure-Server",
+    "summary": "Clean flat vector illustration: secure-server",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/secure-server.svg"
+  },
+  {
+    "id": "undraw-cloud-docs",
+    "title": "Cloud-Docs",
+    "summary": "Clean flat vector illustration: cloud-docs",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/cloud-docs.svg"
+  },
+  {
+    "id": "undraw-coding",
+    "title": "Coding",
+    "summary": "Clean flat vector illustration: coding",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/coding.svg"
+  },
+  {
+    "id": "undraw-pair-programming",
+    "title": "Pair-Programming",
+    "summary": "Clean flat vector illustration: pair-programming",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/pair-programming.svg"
+  },
+  {
+    "id": "undraw-developer-activity",
+    "title": "Developer-Activity",
+    "summary": "Clean flat vector illustration: developer-activity",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/developer-activity.svg"
+  },
+  {
+    "id": "undraw-analytics",
+    "title": "Analytics",
+    "summary": "Clean flat vector illustration: analytics",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/analytics.svg"
+  },
+  {
+    "id": "undraw-charts",
+    "title": "Charts",
+    "summary": "Clean flat vector illustration: charts",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/charts.svg"
+  },
+  {
+    "id": "undraw-dashboard",
+    "title": "Dashboard",
+    "summary": "Clean flat vector illustration: dashboard",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/dashboard.svg"
+  },
+  {
+    "id": "undraw-growth-analytics",
+    "title": "Growth-Analytics",
+    "summary": "Clean flat vector illustration: growth-analytics",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/growth-analytics.svg"
+  },
+  {
+    "id": "undraw-startup-life",
+    "title": "Startup-Life",
+    "summary": "Clean flat vector illustration: startup-life",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/startup-life.svg"
+  },
+  {
+    "id": "undraw-launch-day",
+    "title": "Launch-Day",
+    "summary": "Clean flat vector illustration: launch-day",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/launch-day.svg"
+  },
+  {
+    "id": "undraw-group-video",
+    "title": "Group-Video",
+    "summary": "Clean flat vector illustration: group-video",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/group-video.svg"
+  },
+  {
+    "id": "undraw-youtube-tutorial",
+    "title": "Youtube-Tutorial",
+    "summary": "Clean flat vector illustration: youtube-tutorial",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/youtube-tutorial.svg"
+  },
+  {
+    "id": "undraw-podcast-audience",
+    "title": "Podcast-Audience",
+    "summary": "Clean flat vector illustration: podcast-audience",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/podcast-audience.svg"
+  },
+  {
+    "id": "undraw-camera",
+    "title": "Camera",
+    "summary": "Clean flat vector illustration: camera",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/camera.svg"
+  },
+  {
+    "id": "undraw-security-on",
+    "title": "Security-On",
+    "summary": "Clean flat vector illustration: security-on",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/security-on.svg"
+  },
+  {
+    "id": "undraw-escaping",
+    "title": "Escaping",
+    "summary": "Clean flat vector illustration: escaping",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/escaping.svg"
+  },
+  {
+    "id": "undraw-robotics",
+    "title": "Robotics",
+    "summary": "Clean flat vector illustration: robotics",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/robotics.svg"
+  },
+  {
+    "id": "undraw-complete-design",
+    "title": "Complete-Design",
+    "summary": "Clean flat vector illustration: complete-design",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/complete-design.svg"
+  },
+  {
+    "id": "undraw-app-wireframe",
+    "title": "App-Wireframe",
+    "summary": "Clean flat vector illustration: app-wireframe",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/app-wireframe.svg"
+  },
+  {
+    "id": "undraw-marketing",
+    "title": "Marketing",
+    "summary": "Clean flat vector illustration: marketing",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/marketing.svg"
+  },
+  {
+    "id": "undraw-finance",
+    "title": "Finance",
+    "summary": "Clean flat vector illustration: finance",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/finance.svg"
+  },
+  {
+    "id": "undraw-revenue",
+    "title": "Revenue",
+    "summary": "Clean flat vector illustration: revenue",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/revenue.svg"
+  },
+  {
+    "id": "undraw-transfer-money",
+    "title": "Transfer-Money",
+    "summary": "Clean flat vector illustration: transfer-money",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/transfer-money.svg"
+  },
+  {
+    "id": "undraw-wallet",
+    "title": "Wallet",
+    "summary": "Clean flat vector illustration: wallet",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/wallet.svg"
+  },
+  {
+    "id": "undraw-target",
+    "title": "Target",
+    "summary": "Clean flat vector illustration: target",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/target.svg"
+  },
+  {
+    "id": "undraw-social-strategy",
+    "title": "Social-Strategy",
+    "summary": "Clean flat vector illustration: social-strategy",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/social-strategy.svg"
+  },
+  {
+    "id": "undraw-connecting-teams",
+    "title": "Connecting-Teams",
+    "summary": "Clean flat vector illustration: connecting-teams",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/connecting-teams.svg"
+  },
+  {
+    "id": "undraw-meeting",
+    "title": "Meeting",
+    "summary": "Clean flat vector illustration: meeting",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/meeting.svg"
+  },
+  {
+    "id": "undraw-brainstorming",
+    "title": "Brainstorming",
+    "summary": "Clean flat vector illustration: brainstorming",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/brainstorming.svg"
+  },
+  {
+    "id": "undraw-conceptual-idea",
+    "title": "Conceptual-Idea",
+    "summary": "Clean flat vector illustration: conceptual-idea",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/conceptual-idea.svg"
+  },
+  {
+    "id": "undraw-lightbulb-moment",
+    "title": "Lightbulb-Moment",
+    "summary": "Clean flat vector illustration: lightbulb-moment",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/lightbulb-moment.svg"
+  },
+  {
+    "id": "undraw-begin-chat",
+    "title": "Begin-Chat",
+    "summary": "Clean flat vector illustration: begin-chat",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/begin-chat.svg"
+  },
+  {
+    "id": "undraw-fresh-notification",
+    "title": "Fresh-Notification",
+    "summary": "Clean flat vector illustration: fresh-notification",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/fresh-notification.svg"
+  },
+  {
+    "id": "undraw-email-campaign",
+    "title": "Email-Campaign",
+    "summary": "Clean flat vector illustration: email-campaign",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/email-campaign.svg"
+  },
+  {
+    "id": "undraw-file-searching",
+    "title": "File-Searching",
+    "summary": "Clean flat vector illustration: file-searching",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/file-searching.svg"
+  },
+  {
+    "id": "undraw-image-upload",
+    "title": "Image-Upload",
+    "summary": "Clean flat vector illustration: image-upload",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/image-upload.svg"
+  },
+  {
+    "id": "undraw-download",
+    "title": "Download",
+    "summary": "Clean flat vector illustration: download",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/download.svg"
+  },
+  {
+    "id": "undraw-share-link",
+    "title": "Share-Link",
+    "summary": "Clean flat vector illustration: share-link",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/share-link.svg"
+  },
+  {
+    "id": "undraw-breakfast",
+    "title": "Breakfast",
+    "summary": "Clean flat vector illustration: breakfast",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/breakfast.svg"
+  },
+  {
+    "id": "undraw-speed-test",
+    "title": "Speed-Test",
+    "summary": "Clean flat vector illustration: speed-test",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/speed-test.svg"
+  },
+  {
+    "id": "undraw-performance-overview",
+    "title": "Performance-Overview",
+    "summary": "Clean flat vector illustration: performance-overview",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/performance-overview.svg"
+  },
+  {
+    "id": "undraw-success-factors",
+    "title": "Success-Factors",
+    "summary": "Clean flat vector illustration: success-factors",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/success-factors.svg"
+  },
+  {
+    "id": "undraw-winners",
+    "title": "Winners",
+    "summary": "Clean flat vector illustration: winners",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/winners.svg"
+  },
+  {
+    "id": "undraw-beer-celebration",
+    "title": "Beer-Celebration",
+    "summary": "Clean flat vector illustration: beer-celebration",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/beer-celebration.svg"
+  },
+  {
+    "id": "undraw-shared-workspace",
+    "title": "Shared-Workspace",
+    "summary": "Clean flat vector illustration: shared-workspace",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/shared-workspace.svg"
+  },
+  {
+    "id": "undraw-social-networking",
+    "title": "Social-Networking",
+    "summary": "Clean flat vector illustration: social-networking",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/social-networking.svg"
+  },
+  {
+    "id": "undraw-snow-globe",
+    "title": "Snow-Globe",
+    "summary": "Clean flat vector illustration: snow-globe",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/snow-globe.svg"
+  },
+  {
+    "id": "undraw-a-better-world",
+    "title": "A-Better-World",
+    "summary": "Clean flat vector illustration: a-better-world",
+    "provider": "undraw",
+    "theme": "Vector",
+    "src": "/library/undraw/a-better-world.svg"
+  }
+]

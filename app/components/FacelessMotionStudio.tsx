@@ -31,7 +31,7 @@ const SCENE_TYPE_LABELS: Record<FacelessSceneType, string> = {
 
 interface StockMediaResult {
   id: string;
-  provider: "pexels" | "pixabay" | "openverse" | "wikimedia" | "nasa" | "pollinations";
+  provider: "pexels" | "pixabay" | "openverse" | "wikimedia" | "nasa" | "pollinations" | "illos" | "undraw";
   kind: "image" | "video";
   title: string;
   thumbUrl: string;
@@ -69,11 +69,11 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
   const [strictScript, setStrictScript] = useState<boolean>(true);
   const [approvedSceneIds, setApprovedSceneIds] = useState<string[]>([]);
 
-  // Stock B-Roll picker state (Pexels / Pixabay -> S3 library)
+  // Stock B-Roll & Bundled SVG Library picker state
   const [isStockOpen, setIsStockOpen] = useState<boolean>(false);
   const [stockTargetSceneId, setStockTargetSceneId] = useState<string | null>(null);
-  const [stockQuery, setStockQuery] = useState<string>("technology");
-  const [stockKind, setStockKind] = useState<"image" | "video">("image");
+  const [stockQuery, setStockQuery] = useState<string>("");
+  const [stockKind, setStockKind] = useState<"bundled" | "image" | "video">("bundled");
   const [stockResults, setStockResults] = useState<StockMediaResult[]>([]);
   const [isSearchingStock, setIsSearchingStock] = useState<boolean>(false);
   const [stockNotice, setStockNotice] = useState<string | null>(null);
@@ -206,9 +206,10 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
     });
   };
 
-  const handleSearchStock = async (queryOverride?: string, kindOverride?: "image" | "video") => {
-    const q = (queryOverride ?? stockQuery).trim() || "technology";
+  const handleSearchStock = async (queryOverride?: string, kindOverride?: "bundled" | "image" | "video") => {
+    const q = (queryOverride ?? stockQuery).trim();
     const kind = kindOverride ?? stockKind;
+    const effectiveQ = kind === "bundled" ? q : q || "technology";
     const ratio = plan?.aspectRatio || aspectRatio;
     const orientation = ratio === "16:9" ? "landscape" : ratio === "1:1" ? "square" : "portrait";
 
@@ -216,7 +217,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
     setStockNotice(null);
     try {
       const res = await fetch(
-        `/api/stock-media?q=${encodeURIComponent(q)}&kind=${encodeURIComponent(kind)}&orientation=${encodeURIComponent(orientation)}`
+        `/api/stock-media?q=${encodeURIComponent(effectiveQ)}&kind=${encodeURIComponent(kind)}&orientation=${encodeURIComponent(orientation)}`
       );
       const data = await parseSafeJson(res);
       if (!res.ok) throw new Error(data.error || "Failed to search stock media.");
@@ -232,7 +233,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
         const items = Array.isArray(data.results) ? (data.results as StockMediaResult[]) : [];
         setStockResults(items);
         if (items.length === 0) {
-          setStockNotice(`No ${kind} results found for "${q}". Try a broader keyword.`);
+          setStockNotice(`No ${kind} results found for "${effectiveQ}". Try a broader keyword.`);
         }
       }
     } catch (err) {
@@ -244,7 +245,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
   };
 
   const handleOpenStockModal = (sceneId: string | null, initialQuery?: string) => {
-    const nextQ = (initialQuery || stockQuery || "technology").trim().slice(0, 60);
+    const nextQ = stockKind === "bundled" ? (initialQuery || "").trim().slice(0, 60) : (initialQuery || stockQuery || "technology").trim().slice(0, 60);
     setStockTargetSceneId(sceneId);
     setStockQuery(nextQ);
     setIsStockOpen(true);
@@ -252,6 +253,17 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
   };
 
   const handleUseStockItem = async (item: StockMediaResult) => {
+    // Local bundled Illos / unDraw SVG — apply instantly with 0 API calls & 0 S3 wait
+    if (item.mediaUrl.startsWith("/library/")) {
+      if (stockTargetSceneId) {
+        updateScene(stockTargetSceneId, { imageSrc: item.mediaUrl });
+        setIsStockOpen(false);
+      } else {
+        setStockNotice(`"${item.title}" is already bundled locally at ${item.mediaUrl}. Open a scene's 🔎 Stock button to apply it directly.`);
+      }
+      return;
+    }
+
     setSavingStockId(item.id);
     setStockNotice(null);
     try {
@@ -273,7 +285,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
         setIsStockOpen(false);
       } else if (stockTargetSceneId && item.kind === "video") {
         setStockNotice(
-          `Saved HD video "${item.title}" to your S3 AI Library for reuse! (Scene backgrounds currently use images — switch to Images tab to apply directly to a scene.)`
+          `Saved HD video "${item.title}" to your S3 AI Library for reuse! (Scene backgrounds currently use images — switch to Images or Bundled tab to apply directly to a scene.)`
         );
       } else {
         setStockNotice(`Saved "${item.title}" to your S3 AI Media Library.`);
@@ -1014,6 +1026,20 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    setStockKind("bundled");
+                    void handleSearchStock(stockQuery, "bundled");
+                  }}
+                  className={`rounded-lg px-3 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
+                    stockKind === "bundled"
+                      ? "bg-emerald-600 text-white"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  ✨ Bundled (136)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     setStockKind("image");
                     void handleSearchStock(stockQuery, "image");
                   }}
@@ -1117,9 +1143,13 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                           >
                             {isSaving
                               ? "Saving to S3..."
-                              : stockTargetSceneId && item.kind === "image"
-                                ? "Use & Save to S3"
-                                : "Save to S3"}
+                              : item.mediaUrl.startsWith("/library/")
+                                ? stockTargetSceneId
+                                  ? "Use in Scene"
+                                  : "Copy Path / Info"
+                                : stockTargetSceneId && item.kind === "image"
+                                  ? "Use & Save to S3"
+                                  : "Save to S3"}
                           </button>
                         </div>
                       </div>

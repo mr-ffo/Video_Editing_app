@@ -1,0 +1,225 @@
+<svg class="sh-billing-basin" xmlns="http://www.w3.org/2000/svg" width="720" height="460" viewBox="0 0 720 460" fill="none" stroke="#1daf9c" role="img" aria-labelledby="sh-billing-basin-t" aria-describedby="sh-billing-basin-d" data-illos="shader/billing-basin" data-illos-id="6d2611aecfeb"><!-- Illos.dev illustration "Usage billing" (shader/billing-basin), ID 6d2611aecfeb. License: https://illos.dev/license -->
+<title id="sh-billing-basin-t">Usage billing</title>
+<desc id="sh-billing-basin-d">Usage drops fall into a graduated basin and raise its level a step at a time as the month's days pass; at the month's end the basin drains through a narrow outlet into a meter that prints the invoice slip line by line, and the total shows once it is out.</desc>
+<style>@scope (svg.sh-billing-basin) {
+:scope{--_ground:#ffffff;--_ink:#2a2a2a;--_ramp-1:#16645a;--_ramp-2:#1daf9c;--_ramp-3:#3fdec9;--_ramp-4:#c2f5ee;--_mark:#178c7d;--_spark:#0b463e}
+@media (prefers-color-scheme: dark){:scope{--_ground:#101112;--_ink:#dadadc;--_ramp-1:#84ebdd;--_ramp-2:#3fdec9;--_ramp-3:#1daf9c;--_ramp-4:#1a7569;--_mark:#3fdec9;--_spark:#ffffff}}
+:scope{stroke:none;--g:var(--illos-ground,var(--_ground));--k:var(--illos-ink,var(--_ink))}
+.b0,.b1,.b2,.b3{fill:none;stroke-dasharray:7 2.4}
+.b0{stroke:var(--illos-ramp-1,var(--_ramp-1))}.b1{stroke:var(--illos-ramp-2,var(--_ramp-2))}.b2{stroke:var(--illos-ramp-3,var(--_ramp-3))}.b3{stroke:var(--illos-ramp-4,var(--_ramp-4));opacity:.55}
+.sc{fill:none;stroke:rgb(from color-mix(in srgb,var(--illos-ramp-4,var(--_ramp-4)) 18%,var(--g)) r g b/clamp(.33,(r + g + b)/382.5,1));stroke-width:.8}
+.bm{fill:none;stroke:var(--illos-ramp-2,var(--_ramp-2));stroke-width:2.4;stroke-dasharray:5 2.4}
+.sp{fill:none;stroke:var(--illos-spark,var(--_spark));stroke-width:1.2;stroke-linecap:round;opacity:.85}
+.gr{stroke:rgb(from color-mix(in srgb,var(--k) 9%,var(--g)) r g b/clamp(.67,(r + g + b)/382.5,1));stroke-width:1}
+.bx,.ln,.lv{fill:none;stroke:var(--illos-mark,var(--_mark));stroke-width:1.2}
+.dot{fill:var(--illos-mark,var(--_mark))}.cf{fill:var(--illos-mark,var(--_mark))}
+.ct{fill:none;stroke:var(--g);stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
+.tx{fill:none;stroke:var(--illos-mark,var(--_mark));stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}
+@keyframes sh-billing-basin_tot{0%{opacity:1;transform:scale(1)}50.476%{opacity:1;transform:scale(1);animation-timing-function:cubic-bezier(0.23,1,0.32,1)}54.048%{opacity:0;transform:scale(0.92)}86.19%{opacity:0;transform:scale(0.92);animation-timing-function:cubic-bezier(0.23,1,0.32,1)}90.476%{opacity:1;transform:scale(1)}100%{opacity:1;transform:scale(1)}}
+.tot{opacity:1;transform:scale(1);animation:sh-billing-basin_tot 4.2s linear both}
+.tot{transform-box:view-box;transform-origin:557.7px 447.1px}
+@keyframes sh-billing-basin_clock{0%{opacity:0}100%{opacity:0}}
+.sh-clock{animation:sh-billing-basin_clock 4.2s linear both}
+*{animation-iteration-count:1!important;animation-fill-mode:both!important;animation-play-state:var(--illos-play,running)!important}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+}
+</style>
+<g class="sh-still"><path class="sc" d="M4 0V460M11 0V460M18 0V460M25 0V460M32 0V460M39 0V460M46 0V460M53 0V460M60 0V460M67 0V460M74 0V460M81 0V460M88 0V460M95 0V460M102 0V460M109 0V460M116 0V460M123 0V460M130 0V460M137 0V460M144 0V460M151 0V460M158 0V460M165 0V460M172 0V460M179 0V460M186 0V460M193 0V460M200 0V460M207 0V460M214 0V460M221 0V460M228 0V460M235 0V460M242 0V460M249 0V460M256 0V460M263 0V460M270 0V460M277 0V460M284 0V460M291 0V460M298 0V460M305 0V460M312 0V460M319 0V460M326 0V460M333 0V460M340 0V460M347 0V460M354 0V460M361 0V460M368 0V460M375 0V460M382 0V460M389 0V460M396 0V460M403 0V460M410 0V460M417 0V460M424 0V460M431 0V460M438 0V460M445 0V460M452 0V460M459 0V460M466 0V460M473 0V460M480 0V460M487 0V460M494 0V460M501 0V460M508 0V460M515 0V460M522 0V460M529 0V460M536 0V460M543 0V460M550 0V460M557 0V460M564 0V460M571 0V460M578 0V460M585 0V460M592 0V460M599 0V460M606 0V460M613 0V460M620 0V460M627 0V460M634 0V460M641 0V460M648 0V460M655 0V460M662 0V460M669 0V460M676 0V460M683 0V460M690 0V460M697 0V460M704 0V460M711 0V460M718 0V460"/><path class="gr" d="M0 0V460M96 0V460M192 0V460M288 0V460M384 0V460M480 0V460M576 0V460M672 0V460M0 0H720M0 96H720M0 192H720M0 288H720M0 384H720"/><path class="b0" d="M67 75.2V82.2M88 75.2V110.4M95 103.4V138.6M102 141V176.2M109 169.2V204.4M116 206.8V242M123 235V270.2M123 291.4V298.4M130 37.6V44.6M130 272.6V298.4M137 37.6V44.6M137 291.4V298.4M144 37.6V44.6M144 291.4V298.4M151 37.6V44.6M151 291.4V298.4M158 37.6V44.6M158 291.4V298.4M165 37.6V44.6M165 291.4V298.4M172 37.6V44.6M172 291.4V298.4M179 37.6V44.6M186 37.6V44.6M186 291.4V298.4M193 37.6V44.6M193 291.4V298.4M193 385.4V392.4M200 37.6V44.6M200 291.4V307.8M207 37.6V44.6M207 291.4V298.4M214 37.6V44.6M214 291.4V298.4M221 37.6V44.6M221 291.4V298.4M228 37.6V44.6M228 291.4V298.4M235 37.6V44.6M235 291.4V298.4M242 37.6V44.6M242 291.4V298.4M249 37.6V44.6M256 37.6V44.6M256 291.4V298.4M263 291.4V298.4M270 272.6V298.4M277 235V270.2M277 291.4V298.4M284 206.8V242M291 169.2V204.4M298 141V176.2M305 103.4V138.6M312 75.2V110.4M333 75.2V82.2M340 75.2V82.2M438 357.2V364.2M445 357.2V364.2M452 357.2V364.2M459 357.2V364.2M487 131.6V138.6M487 178.6V185.6M487 206.8V213.8M487 235V242M487 300.8V307.8M494 131.6V138.6M494 178.6V185.6M494 206.8V213.8M494 235V242M494 300.8V307.8M501 131.6V138.6M501 178.6V185.6M501 300.8V307.8M508 131.6V138.6M508 178.6V185.6M508 206.8V213.8M508 300.8V307.8M515 131.6V138.6M515 178.6V185.6M515 300.8V307.8M522 131.6V138.6M522 178.6V185.6M529 131.6V138.6M536 131.6V138.6M543 300.8V307.8M550 300.8V307.8M557 178.6V185.6M557 206.8V213.8M557 235V242M557 300.8V307.8M564 178.6V185.6M564 206.8V213.8M564 235V242M564 300.8V307.8M571 178.6V185.6M571 206.8V213.8M571 235V242M571 300.8V307.8M578 178.6V185.6M578 206.8V213.8M578 235V242M578 300.8V307.8M606 357.2V364.2M613 357.2V364.2M620 357.2V364.2" stroke-width="3.6"/><path class="b1" d="M60 75.2V82.2M67 122.2V129.2M74 75.2V82.2M74 122.2V129.2M81 75.2V110.4M81 122.2V129.2M81 150.4V157.4M81 178.6V185.6M88 112.8V148M88 178.6V185.6M88 235V242M95 141V185.6M95 206.8V213.8M95 235V242M102 178.6V213.8M102 235V242M102 291.4V298.4M109 206.8V242M109 263.2V270.2M109 291.4V298.4M116 244.4V279.6M116 291.4V298.4M123 272.6V289M123 300.8V307.8M130 300.8V307.8M137 300.8V307.8M144 300.8V307.8M151 300.8V307.8M158 47V54M158 300.8V307.8M165 300.8V307.8M172 300.8V307.8M179 47V54M179 291.4V307.8M186 300.8V307.8M193 300.8V307.8M200 47V54M207 300.8V307.8M214 300.8V307.8M221 47V54M221 300.8V307.8M228 300.8V307.8M235 300.8V307.8M242 47V54M242 300.8V307.8M249 291.4V307.8M256 300.8V307.8M263 300.8V307.8M270 300.8V307.8M277 272.6V289M277 300.8V307.8M284 244.4V279.6M291 206.8V242M298 178.6V213.8M305 141V176.2M312 112.8V148M319 75.2V110.4M326 75.2V82.2M438 366.6V373.6M438 394.8V401.8M445 366.6V373.6M445 394.8V401.8M452 366.6V401.8M459 366.6V373.6M459 394.8V401.8M466 366.6V401.8M473 122.2V138.6M473 150.4V204.4M473 216.2V251.4M473 263.2V279.6M473 300.8V354.8M473 366.6V373.6M473 394.8V401.8M480 122.2V129.2M480 366.6V401.8M487 159.8V166.8M487 272.6V279.6M487 338.4V345.4M487 366.6V373.6M487 394.8V401.8M494 122.2V129.2M494 366.6V401.8M501 122.2V129.2M501 159.8V166.8M501 206.8V213.8M501 235V242M501 338.4V345.4M501 366.6V373.6M501 394.8V401.8M508 122.2V129.2M508 235V242M508 366.6V401.8M515 122.2V129.2M515 159.8V166.8M515 338.4V345.4M515 366.6V373.6M515 394.8V401.8M522 366.6V401.8M529 122.2V129.2M529 159.8V166.8M529 272.6V279.6M529 366.6V373.6M529 394.8V401.8M536 122.2V129.2M536 366.6V401.8M543 159.8V166.8M543 272.6V279.6M543 366.6V373.6M543 394.8V401.8M550 366.6V401.8M557 122.2V129.2M557 159.8V166.8M557 272.6V279.6M557 338.4V345.4M557 366.6V373.6M557 394.8V401.8M564 122.2V138.6M564 366.6V401.8M571 122.2V129.2M571 159.8V166.8M571 272.6V279.6M571 338.4V345.4M571 366.6V373.6M571 394.8V401.8M578 122.2V129.2M578 366.6V401.8M585 272.6V279.6M585 366.6V373.6M585 394.8V401.8M592 131.6V138.6M592 159.8V166.8M592 178.6V204.4M592 216.2V242M592 263.2V336M592 366.6V401.8M599 366.6V373.6M599 394.8V401.8M606 366.6V373.6M606 394.8V401.8M613 366.6V373.6M613 394.8V401.8M620 366.6V401.8" stroke-width="2.7"/><path class="b2" d="M88 150.4V157.4M130 28.2V35.2M137 28.2V35.2M137 47V54M144 28.2V35.2M151 28.2V35.2M158 28.2V35.2M165 28.2V35.2M172 28.2V35.2M179 28.2V35.2M193 28.2V35.2M193 310.2V383M200 28.2V35.2M200 385.4V392.4M207 28.2V35.2M207 310.2V373.6M207 385.4V392.4M214 366.6V373.6M214 385.4V392.4M221 28.2V35.2M221 366.6V373.6M221 385.4V392.4M228 28.2V35.2M228 366.6V373.6M228 385.4V392.4M235 28.2V35.2M235 366.6V373.6M235 385.4V392.4M242 28.2V35.2M242 366.6V373.6M242 385.4V392.4M249 28.2V35.2M249 366.6V373.6M249 385.4V392.4M256 28.2V35.2M256 366.6V373.6M256 385.4V392.4M263 366.6V373.6M263 385.4V392.4M270 366.6V373.6M270 385.4V392.4M277 366.6V373.6M277 385.4V392.4M284 366.6V373.6M284 385.4V392.4M291 366.6V373.6M291 385.4V392.4M298 366.6V373.6M298 385.4V392.4M305 366.6V373.6M305 385.4V392.4M312 366.6V373.6M312 385.4V392.4M319 366.6V373.6M319 385.4V392.4M326 366.6V373.6M326 385.4V392.4M333 366.6V373.6M333 385.4V392.4M340 366.6V373.6M340 385.4V392.4M347 366.6V373.6M347 385.4V392.4M354 366.6V373.6M354 385.4V392.4M361 366.6V373.6M361 385.4V392.4M368 366.6V373.6M368 385.4V392.4M375 366.6V373.6M375 385.4V392.4M382 366.6V373.6M382 385.4V392.4M389 366.6V373.6M389 385.4V392.4M396 366.6V373.6M396 385.4V392.4M403 366.6V373.6M403 385.4V392.4M410 366.6V373.6M410 385.4V392.4M417 366.6V373.6M417 385.4V392.4M424 366.6V373.6M424 385.4V392.4M431 366.6V373.6M431 385.4V392.4M438 376V392.4M445 385.4V392.4M473 141V148M473 206.8V213.8M473 253.8V260.8M473 282V298.4M487 122.2V129.2M501 272.6V279.6M515 272.6V279.6M522 122.2V129.2M529 338.4V345.4M543 122.2V129.2M543 338.4V345.4M543 385.4V392.4M550 122.2V129.2M557 131.6V138.6M557 385.4V392.4M571 131.6V138.6M571 376V392.4M578 131.6V138.6M585 122.2V129.2M585 159.8V166.8M585 338.4V345.4M585 376V383M592 122.2V129.2M592 141V157.4M592 169.2V176.2M592 206.8V213.8M592 244.4V260.8M592 338.4V354.8M606 376V392.4M613 376V392.4" stroke-width="1.8"/><path class="b3" d="M102 423V430M109 423V430M116 122.2V129.2M116 150.4V157.4M116 178.6V185.6M116 423V430M123 423V430M130 122.2V129.2M130 150.4V157.4M130 178.6V185.6M130 206.8V213.8M130 235V242M130 423V430M137 423V430M144 122.2V129.2M144 150.4V157.4M144 178.6V185.6M144 206.8V213.8M144 235V242M144 263.2V270.2M144 423V430M151 423V430M158 122.2V129.2M158 150.4V157.4M158 178.6V185.6M158 206.8V213.8M158 235V242M158 263.2V270.2M158 423V430M165 423V430M172 122.2V129.2M172 150.4V157.4M172 178.6V185.6M172 206.8V213.8M172 235V242M172 263.2V270.2M172 423V430M179 423V430M186 28.2V35.2M186 122.2V129.2M186 150.4V157.4M186 178.6V185.6M186 206.8V213.8M186 235V242M186 263.2V270.2M186 423V430M193 423V430M200 122.2V129.2M200 150.4V157.4M200 178.6V185.6M200 206.8V213.8M200 235V242M200 263.2V270.2M200 423V430M207 423V430M214 28.2V35.2M214 122.2V129.2M214 150.4V157.4M214 178.6V185.6M214 206.8V213.8M214 235V242M214 263.2V270.2M214 423V430M221 423V430M228 122.2V129.2M228 150.4V157.4M228 178.6V185.6M228 206.8V213.8M228 235V242M228 263.2V270.2M228 423V430M235 423V430M242 122.2V129.2M242 150.4V157.4M242 178.6V185.6M242 206.8V213.8M242 235V242M242 263.2V270.2M242 423V430M249 423V430M256 122.2V129.2M256 150.4V157.4M256 178.6V185.6M256 206.8V213.8M256 235V242M256 263.2V270.2M256 423V430M263 423V430M270 122.2V129.2M270 150.4V157.4M270 178.6V185.6M270 206.8V213.8M270 235V242M270 423V430M277 423V430M284 122.2V129.2M284 150.4V157.4M284 178.6V185.6M284 423V430M291 423V430M298 423V430M305 423V430M445 376V383M459 376V392.4M466 357.2V364.2M473 357.2V364.2M473 376V392.4M480 131.6V138.6M480 159.8V176.2M480 206.8V213.8M480 225.6V251.4M480 291.4V326.6M480 347.8V364.2M487 169.2V176.2M487 188V195M487 253.8V260.8M487 319.6V336M487 357.2V364.2M487 376V392.4M494 150.4V166.8M494 188V195M494 216.2V223.2M494 263.2V279.6M494 291.4V298.4M494 310.2V317.2M494 329V336M494 357.2V364.2M501 141V148M501 169.2V176.2M501 188V204.4M501 216.2V232.6M501 244.4V251.4M501 263.2V270.2M501 282V289M501 310.2V317.2M501 329V336M501 357.2V364.2M501 376V392.4M508 141V148M508 159.8V176.2M508 188V195M508 244.4V260.8M508 272.6V279.6M508 291.4V298.4M508 310.2V317.2M508 347.8V364.2M515 188V195M515 206.8V242M515 253.8V270.2M515 310.2V326.6M515 357.2V364.2M515 376V392.4M522 159.8V176.2M522 197.4V204.4M522 225.6V317.2M522 329V336M522 347.8V364.2M529 141V157.4M529 169.2V176.2M529 188V195M529 206.8V251.4M529 291.4V307.8M529 319.6V336M529 357.2V364.2M529 376V392.4M536 159.8V204.4M536 235V242M536 253.8V279.6M536 291.4V307.8M536 319.6V326.6M536 357.2V364.2M543 131.6V138.6M543 150.4V157.4M543 169.2V176.2M543 216.2V232.6M543 244.4V251.4M543 282V289M543 319.6V336M543 357.2V364.2M543 376V383M550 131.6V223.2M550 235V242M550 253.8V298.4M550 310.2V317.2M550 329V336M550 357.2V364.2M557 169.2V176.2M557 188V195M557 225.6V232.6M557 244.4V260.8M557 282V289M557 310.2V326.6M557 357.2V364.2M557 376V383M564 150.4V157.4M564 188V204.4M564 225.6V232.6M564 253.8V270.2M564 357.2V364.2M571 169.2V176.2M571 197.4V204.4M571 253.8V270.2M571 291.4V298.4M571 310.2V326.6M571 347.8V364.2M578 141V148M578 159.8V176.2M578 197.4V204.4M578 253.8V260.8M578 291.4V298.4M578 310.2V336M578 357.2V364.2M585 131.6V157.4M585 169.2V176.2M585 197.4V213.8M585 235V270.2M585 282V307.8M585 329V336M585 347.8V364.2M585 385.4V392.4M592 357.2V364.2M599 357.2V364.2M599 376V392.4" stroke-width="1.1"/><path class="sp" d="M88 87v1.2M88 96.4v1.2M88 105.8v1.2M95 105.8v1.2M95 115.2v1.2M109 171.6v1.2M109 199.8v1.2M116 209.2v1.2M116 218.6v1.2M116 228v1.2M123 237.4v1.2M123 293.8v1.2M130 40v1.2M130 293.8v1.2M137 293.8v1.2M144 40v1.2M151 293.8v1.2M165 40v1.2M172 293.8v1.2M186 40v1.2M186 293.8v1.2M193 293.8v1.2M193 387.8v1.2M200 293.8v1.2M221 40v1.2M228 293.8v1.2M235 40v1.2M249 40v1.2M256 40v1.2M256 293.8v1.2M270 275v1.2M270 284.4v1.2M277 237.4v1.2M277 246.8v1.2M277 256.2v1.2M284 209.2v1.2M284 237.4v1.2M291 171.6v1.2M291 190.4v1.2M298 162.2v1.2M305 105.8v1.2M305 115.2v1.2M305 134v1.2M312 96.4v1.2M333 77.6v1.2M340 77.6v1.2M445 359.6v1.2M487 134v1.2M487 181v1.2M487 303.2v1.2M494 134v1.2M494 209.2v1.2M494 237.4v1.2M508 181v1.2M508 209.2v1.2M508 303.2v1.2M522 134v1.2M522 181v1.2M529 134v1.2M536 134v1.2M557 181v1.2M557 209.2v1.2M557 303.2v1.2M564 181v1.2M564 209.2v1.2M564 237.4v1.2M571 181v1.2M571 209.2v1.2M606 359.6v1.2M613 359.6v1.2"/></g>
+<path class="tx" d="M269 29.2L269 35.2L270.2 36.4L272.6 36.4L273.8 35.2L273.8 29.2M281.48 30.4L280.28 29.2L277.88 29.2L276.68 30.4L276.68 31.6L277.88 32.8L280.28 32.8L281.48 34L281.48 35.2L280.28 36.4L277.88 36.4L276.68 35.2M284.36 36.4L284.36 31.6L286.76 29.2L289.16 31.6L289.16 36.4M284.36 33.4L289.16 33.4M296.84 30.4L295.64 29.2L293.24 29.2L292.04 30.4L292.04 35.2L293.24 36.4L295.64 36.4L296.84 35.2L296.84 32.8L294.44 32.8M304.52 29.2L299.72 29.2L299.72 36.4L304.52 36.4M299.72 32.8L303.32 32.8"/><path class="tx" d="M86.5 291.4L88.9 291.4L90.1 292.6L90.1 297.4L88.9 298.6L86.5 298.6L85.3 297.4L85.3 292.6L86.5 291.4M90.1 292.6L85.3 297.4"/><path class="tx" d="M58.13 236.2L59.33 235L61.73 235L62.93 236.2L62.93 237.4L58.13 242.2L62.93 242.2M67.01 235L69.41 235L70.61 236.2L70.61 241L69.41 242.2L67.01 242.2L65.81 241L65.81 236.2L67.01 235M70.61 236.2L65.81 241M73.49 235L73.49 242.2M78.29 235L73.49 239.8M75.29 238.6L78.29 242.2"/><path class="tx" d="M49.93 185.8L49.93 178.6L46.33 183.4L51.13 183.4M55.21 178.6L57.61 178.6L58.81 179.8L58.81 184.6L57.61 185.8L55.21 185.8L54.01 184.6L54.01 179.8L55.21 178.6M58.81 179.8L54.01 184.6M61.69 178.6L61.69 185.8M66.49 178.6L61.69 183.4M63.49 182.2L66.49 185.8"/><path class="tx" d="M39.33 123.4L38.13 122.2L35.73 122.2L34.53 123.4L34.53 128.2L35.73 129.4L38.13 129.4L39.33 128.2L39.33 127L38.13 125.8L34.53 125.8M43.41 122.2L45.81 122.2L47.01 123.4L47.01 128.2L45.81 129.4L43.41 129.4L42.21 128.2L42.21 123.4L43.41 122.2M47.01 123.4L42.21 128.2M49.89 122.2L49.89 129.4M54.69 122.2L49.89 127M51.69 125.8L54.69 129.4"/><path class="tx" d="M53.6 423L53.6 430.2L57.2 430.2L58.4 429L58.4 424.2L57.2 423L53.6 423M61.28 430.2L61.28 425.4L63.68 423L66.08 425.4L66.08 430.2M61.28 427.2L66.08 427.2M68.96 423L71.36 426.6L73.76 423M71.36 426.6L71.36 430.2M84.32 425.4L86.72 423L86.72 430.2M85.52 430.2L87.92 430.2"/><path class="tx" d="M315 424.2L316.2 423L318.6 423L319.8 424.2L319.8 425.4L318.6 426.6L317.4 426.6M318.6 426.6L319.8 427.8L319.8 429L318.6 430.2L316.2 430.2L315 429M323.88 423L326.28 423L327.48 424.2L327.48 429L326.28 430.2L323.88 430.2L322.68 429L322.68 424.2L323.88 423M327.48 424.2L322.68 429"/><path class="tx" d="M434 446.2L434 439L436.4 442.6L438.8 439L438.8 446.2M446.48 439L441.68 439L441.68 446.2L446.48 446.2M441.68 442.6L445.28 442.6M449.36 439L454.16 439M451.76 439L451.76 446.2M461.84 439L457.04 439L457.04 446.2L461.84 446.2M457.04 442.6L460.64 442.6M464.72 446.2L464.72 439L468.32 439L469.52 440.2L469.52 441.4L468.32 442.6L464.72 442.6M467.12 442.6L469.52 446.2"/><g class="box"><path class="bx" pathLength="1" d="M430 84H628V432H430Z"/><circle class="dot" cx="430" cy="84" r="2.2"/><circle class="dot" cx="628" cy="84" r="2.2"/><circle class="dot" cx="430" cy="432" r="2.2"/><circle class="dot" cx="628" cy="432" r="2.2"/><g class="chip"><rect class="cf" x="430" y="84" width="86.16" height="18.2"/><path class="ct" d="M436.7 88L440.1 88M438.4 88L438.4 98.2M436.7 98.2L440.1 98.2M445.88 98.2L445.88 88L452.68 98.2L452.68 88M456.76 88L460.16 98.2L463.56 88M469.34 88L472.74 88L474.44 89.7L474.44 96.5L472.74 98.2L469.34 98.2L467.64 96.5L467.64 89.7L469.34 88M480.22 88L483.62 88M481.92 88L481.92 98.2M480.22 98.2L483.62 98.2M496.2 89.7L494.5 88L491.1 88L489.4 89.7L489.4 96.5L491.1 98.2L494.5 98.2L496.2 96.5M507.08 88L500.28 88L500.28 98.2L507.08 98.2M500.28 93.1L505.38 93.1"/></g></g><g class="tot"><g class="chip"><rect class="cf" x="487.44" y="438" width="140.56" height="18.2"/><path class="ct" d="M492.44 442L499.24 442M495.84 442L495.84 452.2M505.02 442L508.42 442L510.12 443.7L510.12 450.5L508.42 452.2L505.02 452.2L503.32 450.5L503.32 443.7L505.02 442M514.2 442L521 442M517.6 442L517.6 452.2M525.08 452.2L525.08 445.4L528.48 442L531.88 445.4L531.88 452.2M525.08 447.95L531.88 447.95M535.96 442L535.96 452.2L542.76 452.2M562.82 452.2L562.82 442L557.72 448.8L564.52 448.8M568.6 445.4L572 442L572 452.2M570.3 452.2L573.7 452.2M581.18 447.1L579.48 445.4L579.48 443.7L581.18 442L584.58 442L586.28 443.7L586.28 445.4L584.58 447.1L581.18 447.1L579.48 448.8L579.48 450.5L581.18 452.2L584.58 452.2L586.28 450.5L586.28 448.8L584.58 447.1M592.91 450.5L594.61 450.5L594.61 452.2L592.91 452.2L592.91 450.5M601.24 443.7L602.94 442L606.34 442L608.04 443.7L608.04 445.4L601.24 452.2L608.04 452.2M613.82 442L617.22 442L618.92 443.7L618.92 450.5L617.22 452.2L613.82 452.2L612.12 450.5L612.12 443.7L613.82 442M618.92 443.7L612.12 450.5"/></g></g>
+<rect class="sh-clock" width="0" height="0"/>
+<metadata class="illos-field" data-cycle="4.2"><![CDATA[float xl(float y) { return 90.0 + 45.0 * (y - 80.0) / 215.0; }
+float xr(float y) { return 310.0 - 45.0 * (y - 80.0) / 215.0; }
+// the slip's print at its own row r (0 at the top) and column j (0 to 17)
+float slip(float r, float j) {
+  // pale paper, so the print reads: a header, four line items a row apart, a rule, the total, a torn foot
+  float P = 0.12;
+  float v = P;
+  if (j < 0.5 || j > 16.5 || r < 0.5) v = 0.6; // its edges
+  else if (r < 1.5) v = j > 1.5 && j < 9.5 ? 1.15 : (j > 11.5 && j < 15.5 ? 0.6 : P); // header, date
+  else if (abs(r - 4.0) < 0.5 || abs(r - 16.0) < 0.5) v = mod(j, 2.0) < 0.5 ? 0.6 : P; // rules
+  else if (r > 5.5 && r < 14.5 && mod(r - 6.0, 3.0) < 0.5) { // four line items: what was used, and its amount
+    float len = floor(hash(vec2(r, 3.0)) * 4.0);
+    v = j > 1.5 && j < 5.5 + len ? 0.95 : (j > 11.5 && j < 15.5 ? 1.05 : P);
+  }
+  else if (abs(r - 19.0) < 0.5) v = j > 1.5 && j < 6.5 ? 1.15 : (j > 9.5 && j < 15.5 ? 1.2 : P); // the total
+  else if (abs(r - 23.0) < 0.5) v = mod(j, 2.0) < 0.5 ? 0.6 : 0.0; // torn foot
+  return v;
+}
+float field(vec2 p, float t) {
+  if (p.x < 18.0 || p.x > 702.0 || p.y < 18.0 || p.y > 442.0) return 0.0;
+  float ph = TAU * t / T;
+  float k = floor(p.y / 9.4);
+  float c = floor((p.x - 4.0) / 7.0 + 0.5);
+  float v = 0.0;
+
+  // the level, in graduations: up one per landed drop, down as it drains
+  float lvl = ease((t - 0.47) / 0.15) + ease((t - 0.77) / 0.15) + ease((t - 1.07) / 0.15) + ease((t - 1.37) / 0.15) + ease((t - 1.67) / 0.15) + ease((t - 1.97) / 0.15);
+  float dr = ease((t - 2.3) / 1.1);
+  lvl -= 6.0 * dr;
+  float surf = 31.0 - 3.0 * lvl; // the surface row
+  float draining = step(2.3, t) * step(t, 3.4);
+  float open = sm(2.25, 2.32, t) * (1.0 - sm(3.5, 3.6, t));
+
+  // the feed rail: a churning manifold over a dense bar, six nozzles under it
+  if (p.x > 126.0 && p.x < 262.0) {
+    if (k == 3.0) v += 0.3 + 0.3 * noise(vec2(p.x * 0.09 + 2.0 * cos(ph), 2.0 * sin(ph)));
+    if (k == 4.0) v += 1.05;
+    if (k == 5.0 && mod(c - 19.0, 3.0) < 0.5) v += 0.6;
+  }
+
+  // the basin: slanted walls with a lip, a floor with the outlet in it
+  float L = xl(p.y), R = xr(p.y);
+  if (k >= 8.0 && k <= 30.0) {
+    if ((p.x >= L - 8.0 && p.x < L) || (p.x > R && p.x <= R + 8.0)) v += 1.05;
+    else if ((p.x >= L - 16.0 && p.x < L) || (p.x > R && p.x <= R + 16.0)) v += 0.7;
+    if (k == 8.0 && ((p.x >= L - 30.0 && p.x < L - 16.0) || (p.x > R + 16.0 && p.x <= R + 30.0))) v += 1.0;
+  }
+  if ((k == 31.0 || k == 32.0) && p.x >= L - 16.0 && p.x <= R + 16.0) {
+    if (c == 28.0) v += 1.05 * (1.0 - open) + 0.95 * open;
+    else v += k == 31.0 ? 1.0 : 0.7;
+  }
+  // graduations: ticks out from the left wall, long every other one, and a dotted level line inside at each
+  for (int i = 0; i <= 6; i++) {
+    float gk = 31.0 - 3.0 * float(i);
+    if (k == gk && i > 0) {
+      bool major = mod(float(i), 2.0) < 0.5;
+      if (p.x < L - 16.0 && p.x >= L - 16.0 - (major ? 21.0 : 10.0)) v += major ? 0.7 : 0.6;
+      if (p.x > L + 3.0 && p.x < R - 3.0 && mod(c, 2.0) < 0.5) v += 0.18;
+    }
+    if (k == gk && i == 0 && p.x < L - 16.0 && p.x >= L - 37.0) v += 0.7;
+  }
+  // the contents: a dense surface, denser with depth, streaming toward the outlet while it drains
+  if (k < 31.0 && p.x >= L && p.x <= R && k >= surf - 0.5) {
+    float depth = clamp((k - surf) / 18.0, 0.0, 1.0);
+    v += k < surf + 0.5 ? 1.05 : 0.42 + 0.3 * depth;
+    float d = length((p - vec2(200.0, 294.9)) / vec2(1.0, 1.6));
+    v += draining * 0.35 * step(0.62, fract(d / 26.0 + 5.0 * t)) * sm(2.3, 2.4, t);
+  }
+  {
+    // drop 1: forms at its nozzle, falls gathering speed, lands on the surface, ripples out
+    float u = (t - 0.15) / 0.32;
+    float g = (t - 0.03) / 0.12;
+    if (g > 0.0 && u < 0.0) v += blob(p, vec2(179.0, 58.0), 8.0, 1.1 * g);
+    if (u >= 0.0 && u < 1.0) v += blob(p, vec2(179.0, mix(58.0, 285.4, u * u)), 9.0, 1.15 * (1.0 - sm(0.9, 1.0, u)));
+    float w = (t - 0.47) / 0.4;
+    if (w > 0.0 && w < 1.0) {
+      float sk = 27.0;
+      if (k == sk && p.x > L && p.x < R) v += 0.7 * (1.0 - w) * exp(-pow(abs(p.x - 179.0) - 120.0 * w, 2.0) / 120.0);
+      if (k == sk - 1.0 && w < 0.4 && abs(abs(p.x - 179.0) - 9.0) < 4.0) v += 0.7;
+    }
+  }
+  {
+    // drop 2: forms at its nozzle, falls gathering speed, lands on the surface, ripples out
+    float u = (t - 0.45) / 0.32;
+    float g = (t - 0.33) / 0.12;
+    if (g > 0.0 && u < 0.0) v += blob(p, vec2(221.0, 58.0), 8.0, 1.1 * g);
+    if (u >= 0.0 && u < 1.0) v += blob(p, vec2(221.0, mix(58.0, 257.2, u * u)), 9.0, 1.15 * (1.0 - sm(0.9, 1.0, u)));
+    float w = (t - 0.77) / 0.4;
+    if (w > 0.0 && w < 1.0) {
+      float sk = 24.0;
+      if (k == sk && p.x > L && p.x < R) v += 0.7 * (1.0 - w) * exp(-pow(abs(p.x - 221.0) - 120.0 * w, 2.0) / 120.0);
+      if (k == sk - 1.0 && w < 0.4 && abs(abs(p.x - 221.0) - 9.0) < 4.0) v += 0.7;
+    }
+  }
+  {
+    // drop 3: forms at its nozzle, falls gathering speed, lands on the surface, ripples out
+    float u = (t - 0.75) / 0.32;
+    float g = (t - 0.63) / 0.12;
+    if (g > 0.0 && u < 0.0) v += blob(p, vec2(137.0, 58.0), 8.0, 1.1 * g);
+    if (u >= 0.0 && u < 1.0) v += blob(p, vec2(137.0, mix(58.0, 229.0, u * u)), 9.0, 1.15 * (1.0 - sm(0.9, 1.0, u)));
+    float w = (t - 1.07) / 0.4;
+    if (w > 0.0 && w < 1.0) {
+      float sk = 21.0;
+      if (k == sk && p.x > L && p.x < R) v += 0.7 * (1.0 - w) * exp(-pow(abs(p.x - 137.0) - 120.0 * w, 2.0) / 120.0);
+      if (k == sk - 1.0 && w < 0.4 && abs(abs(p.x - 137.0) - 9.0) < 4.0) v += 0.7;
+    }
+  }
+  {
+    // drop 4: forms at its nozzle, falls gathering speed, lands on the surface, ripples out
+    float u = (t - 1.05) / 0.32;
+    float g = (t - 0.93) / 0.12;
+    if (g > 0.0 && u < 0.0) v += blob(p, vec2(200.0, 58.0), 8.0, 1.1 * g);
+    if (u >= 0.0 && u < 1.0) v += blob(p, vec2(200.0, mix(58.0, 200.8, u * u)), 9.0, 1.15 * (1.0 - sm(0.9, 1.0, u)));
+    float w = (t - 1.37) / 0.4;
+    if (w > 0.0 && w < 1.0) {
+      float sk = 18.0;
+      if (k == sk && p.x > L && p.x < R) v += 0.7 * (1.0 - w) * exp(-pow(abs(p.x - 200.0) - 120.0 * w, 2.0) / 120.0);
+      if (k == sk - 1.0 && w < 0.4 && abs(abs(p.x - 200.0) - 9.0) < 4.0) v += 0.7;
+    }
+  }
+  {
+    // drop 5: forms at its nozzle, falls gathering speed, lands on the surface, ripples out
+    float u = (t - 1.35) / 0.32;
+    float g = (t - 1.23) / 0.12;
+    if (g > 0.0 && u < 0.0) v += blob(p, vec2(242.0, 58.0), 8.0, 1.1 * g);
+    if (u >= 0.0 && u < 1.0) v += blob(p, vec2(242.0, mix(58.0, 172.6, u * u)), 9.0, 1.15 * (1.0 - sm(0.9, 1.0, u)));
+    float w = (t - 1.67) / 0.4;
+    if (w > 0.0 && w < 1.0) {
+      float sk = 15.0;
+      if (k == sk && p.x > L && p.x < R) v += 0.7 * (1.0 - w) * exp(-pow(abs(p.x - 242.0) - 120.0 * w, 2.0) / 120.0);
+      if (k == sk - 1.0 && w < 0.4 && abs(abs(p.x - 242.0) - 9.0) < 4.0) v += 0.7;
+    }
+  }
+  {
+    // drop 6: forms at its nozzle, falls gathering speed, lands on the surface, ripples out
+    float u = (t - 1.65) / 0.32;
+    float g = (t - 1.53) / 0.12;
+    if (g > 0.0 && u < 0.0) v += blob(p, vec2(158.0, 58.0), 8.0, 1.1 * g);
+    if (u >= 0.0 && u < 1.0) v += blob(p, vec2(158.0, mix(58.0, 144.4, u * u)), 9.0, 1.15 * (1.0 - sm(0.9, 1.0, u)));
+    float w = (t - 1.97) / 0.4;
+    if (w > 0.0 && w < 1.0) {
+      float sk = 12.0;
+      if (k == sk && p.x > L && p.x < R) v += 0.7 * (1.0 - w) * exp(-pow(abs(p.x - 158.0) - 120.0 * w, 2.0) / 120.0);
+      if (k == sk - 1.0 && w < 0.4 && abs(abs(p.x - 158.0) - 9.0) < 4.0) v += 0.7;
+    }
+  }
+
+  // the outlet and the pipe: narrow walls, and the flow along them once the outlet is open
+  float wl = 0.42;
+  if (c == 27.0 && k > 32.0 && k <= 41.0) v += wl;
+  if (c == 29.0 && k > 32.0 && k <= 39.0) v += wl;
+  if (k == 39.0 && c > 29.0 && c < 62.0) v += wl;
+  if (k == 41.0 && c >= 27.0 && c < 62.0) v += wl;
+  float sd = -1.0; // how far along the flow's path this cell is
+  if (c == 28.0 && k > 32.0 && k <= 40.0) sd = (k - 32.0) * 9.4;
+  if (k == 40.0 && c > 28.0 && c < 62.0) sd = 75.2 + (c - 28.0) * 7.0;
+  if (sd >= 0.0) {
+    float at = sd / 1566.0;
+    float on = step(2.3 + at, t) * step(t, 3.4 + at);
+    v += on * (fract((sd - 900.0 * t) / 28.0) < 0.55 ? 1.05 : 0.55);
+  }
+
+  // the meter: a slot on top, a body with vents, its intake and a light that is on while it prints
+  float printing = step(2.5, t) * step(t, 3.6);
+  if (c >= 62.0 && c <= 88.0 && k >= 38.0 && k <= 42.0) {
+    if (k == 38.0) v += c >= 66.0 && c <= 85.0 ? 0.2 : 1.0;
+    else if (k == 39.0 || k == 42.0) v += 0.7;
+    else if (c >= 86.0 && c < 88.0) v += 0.42 + 0.68 * printing;
+    else if (c == 62.0) v += 0.42 + 0.63 * step(2.5, t) * step(t, 3.6);
+    else v += mod(c, 2.0) < 0.5 ? 0.7 : 0.3;
+  }
+
+  // the slip: last month's lifts off and fades at the month's end; the new one comes out of the slot a row at a time
+  if (c >= 67.0 && c <= 84.0 && k < 38.0) {
+    float top = 13.0, a = 1.0, rows = 25.0;
+    if (t >= 2.12 && t < 2.5) {
+      float u = clamp((t - 2.12) / 0.28, 0.0, 1.0);
+      top -= floor(2.0 * ease(u) + 0.5);
+      a = 1.0 - ease(u);
+    } else if (t >= 2.5) {
+      rows = floor(25.0 * ease((t - 2.5) / 1.1) + 0.001);
+      top = 38.0 - rows;
+    }
+    float r = k - top;
+    if (r >= 0.0 && r < rows) v += a * slip(r, c - 67.0);
+  }
+
+  // the month: 30 days, each lit as it passes; day 30 the month's end; cleared left to right for the new month
+  if (k == 45.0 && c >= 14.0 && c < 44.0) {
+    float d = c - 13.0;
+    float lit = step(0.15 + 0.065 * d, t) * (1.0 - step(3.62 + 0.006 * d, t));
+    v += 0.2 + lit * (d > 29.5 ? 0.9 : 0.55);
+  }
+  return v;
+}]]></metadata>
+</svg>

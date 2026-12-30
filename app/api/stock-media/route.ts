@@ -3,6 +3,7 @@ import { S3Client, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getAwsConfig, hasAwsCredentials } from "../../../src/lib/awsConfig";
 import { requireApiAuth } from "../../../src/lib/serverAuth";
+import bundledAssets from "../../../src/data/bundledAssets.json";
 import {
   normalizeLibraryKey,
   type AiMediaLibraryItem,
@@ -18,7 +19,9 @@ export type StockProvider =
   | "openverse"
   | "wikimedia"
   | "nasa"
-  | "pollinations";
+  | "pollinations"
+  | "illos"
+  | "undraw";
 
 export interface StockMediaResult {
   id: string;
@@ -66,15 +69,75 @@ export async function GET(request: Request) {
   if (authError) return authError;
 
   const { searchParams } = new URL(request.url);
-  const q = (searchParams.get("q") || "technology").trim().slice(0, 80);
-  const kind = searchParams.get("kind") === "video" ? "video" : "image";
+  const rawQ = (searchParams.get("q") || "").trim().slice(0, 80);
+  const q = rawQ || "technology";
+  const rawKind = searchParams.get("kind");
+  const kind = rawKind === "video" ? "video" : rawKind === "bundled" ? "bundled" : "image";
   const orientation = searchParams.get("orientation") || "portrait";
+
+  // 0. Instant local bundled SVG library (87 animated Illos + 49 unDraw = 136 assets, 0 API keys)
+  if (kind === "bundled") {
+    const terms = rawQ.toLowerCase().split(/\s+/).filter(Boolean);
+    const list = (bundledAssets as Array<{
+      id: string;
+      title: string;
+      summary: string;
+      provider: string;
+      theme: string;
+      src: string;
+    }>).filter((item) => {
+      if (terms.length === 0) return true;
+      const hay = `${item.title} ${item.summary} ${item.theme} ${item.provider}`.toLowerCase();
+      return terms.some((t) => hay.includes(t));
+    });
+    const mapped: StockMediaResult[] = list.map((item) => ({
+      id: item.id,
+      provider: item.provider === "undraw" ? "undraw" : "illos",
+      kind: "image",
+      title: item.title,
+      thumbUrl: item.src,
+      mediaUrl: item.src,
+    }));
+    return NextResponse.json({
+      success: true,
+      needsApiKey: false,
+      usedKeylessFallback: true,
+      query: rawQ,
+      kind: "bundled",
+      results: mapped,
+    });
+  }
 
   const pexelsKey = (process.env.PEXELS_API_KEY || "").trim();
   const pixabayKey = (process.env.PIXABAY_API_KEY || "").trim();
 
   const results: StockMediaResult[] = [];
   const usedKeylessFallback = !pexelsKey && !pixabayKey;
+
+  if (kind === "image" && rawQ) {
+    const terms = rawQ.toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = (bundledAssets as Array<{
+      id: string;
+      title: string;
+      summary: string;
+      provider: string;
+      theme: string;
+      src: string;
+    }>).filter((item) => {
+      const hay = `${item.title} ${item.summary} ${item.theme}`.toLowerCase();
+      return terms.some((t) => hay.includes(t));
+    });
+    for (const m of matches.slice(0, 4)) {
+      results.push({
+        id: m.id,
+        provider: m.provider === "undraw" ? "undraw" : "illos",
+        kind: "image",
+        title: m.title,
+        thumbUrl: m.src,
+        mediaUrl: m.src,
+      });
+    }
+  }
 
   // 1. Pexels API
   if (pexelsKey) {
