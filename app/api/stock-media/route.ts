@@ -12,9 +12,17 @@ export const maxDuration = 60;
 
 const S3_LIBRARY_KEY = "library/index.json";
 
+export type StockProvider =
+  | "pexels"
+  | "pixabay"
+  | "openverse"
+  | "wikimedia"
+  | "nasa"
+  | "pollinations";
+
 export interface StockMediaResult {
   id: string;
-  provider: "pexels" | "pixabay";
+  provider: StockProvider;
   kind: "image" | "video";
   title: string;
   thumbUrl: string;
@@ -65,17 +73,8 @@ export async function GET(request: Request) {
   const pexelsKey = (process.env.PEXELS_API_KEY || "").trim();
   const pixabayKey = (process.env.PIXABAY_API_KEY || "").trim();
 
-  if (!pexelsKey && !pixabayKey) {
-    return NextResponse.json({
-      success: true,
-      needsApiKey: true,
-      results: [],
-      message:
-        "Add PEXELS_API_KEY (free at pexels.com/api) or PIXABAY_API_KEY (free at pixabay.com/api/docs) in Vercel/.env to search HD stock videos & photos.",
-    });
-  }
-
   const results: StockMediaResult[] = [];
+  const usedKeylessFallback = !pexelsKey && !pixabayKey;
 
   // 1. Pexels API
   if (pexelsKey) {
@@ -192,9 +191,218 @@ export async function GET(request: Request) {
     }
   }
 
+  // 3. Zero-API-key providers (always run when no API keys are configured or fewer than 4 results found)
+  if (results.length < 4) {
+    if (kind === "image") {
+      // 3a. Openverse API (Creative Commons images, no API key required)
+      try {
+        const ovUrl = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=8&mature=false`;
+        const ovRes = await fetch(ovUrl, {
+          headers: { "User-Agent": "SyntaxOpsVideoEditor/1.0" },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (ovRes.ok) {
+          const ovData = (await ovRes.json()) as {
+            results?: Array<{
+              id?: string;
+              title?: string;
+              url?: string;
+              thumbnail?: string;
+              width?: number;
+              height?: number;
+            }>;
+          };
+          for (const item of ovData.results || []) {
+            if (!item.url) continue;
+            results.push({
+              id: `openverse-${item.id || results.length}`,
+              provider: "openverse",
+              kind: "image",
+              title: (item.title || q).slice(0, 80),
+              thumbUrl: item.thumbnail || item.url,
+              mediaUrl: item.url,
+              width: item.width,
+              height: item.height,
+            });
+          }
+        }
+      } catch {
+        // continue to Wikimedia Commons
+      }
+
+      // 3b. Wikimedia Commons (free public domain & CC images, no API key required)
+      if (results.length < 8) {
+        try {
+          const wmUrl = `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=8&gsrsearch=${encodeURIComponent(`${q} filetype:bitmap`)}&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=640`;
+          const wmRes = await fetch(wmUrl, {
+            headers: { "User-Agent": "SyntaxOpsVideoEditor/1.0" },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (wmRes.ok) {
+            const wmData = (await wmRes.json()) as {
+              query?: {
+                pages?: Record<
+                  string,
+                  {
+                    pageid?: number;
+                    title?: string;
+                    imageinfo?: Array<{
+                      url?: string;
+                      thumburl?: string;
+                      width?: number;
+                      height?: number;
+                      mime?: string;
+                    }>;
+                  }
+                >;
+              };
+            };
+            for (const page of Object.values(wmData.query?.pages || {})) {
+              const info = page.imageinfo?.[0];
+              if (!info?.url || (info.mime && !info.mime.startsWith("image/"))) continue;
+              const cleanTitle = (page.title || q).replace(/^File:/i, "").replace(/\.[^.]+$/, "");
+              results.push({
+                id: `wm-img-${page.pageid || results.length}`,
+                provider: "wikimedia",
+                kind: "image",
+                title: cleanTitle.slice(0, 80),
+                thumbUrl: info.thumburl || info.url,
+                mediaUrl: info.url,
+                width: info.width,
+                height: info.height,
+              });
+            }
+          }
+        } catch {
+          // continue to Pollinations
+        }
+      }
+
+      // 3c. Pollinations AI instant custom scene image (no API key required)
+      const pw = orientation === "landscape" ? 1280 : orientation === "square" ? 1024 : 768;
+      const ph = orientation === "portrait" ? 1024 : orientation === "square" ? 1024 : 720;
+      const aiPrompt = encodeURIComponent(
+        `${q}, dark moody cinematic lighting, sharp focus, ultra clean editorial photography, no text, no watermark`
+      );
+      results.push(
+        {
+          id: `pollinations-1-${q.slice(0, 12)}`,
+          provider: "pollinations",
+          kind: "image",
+          title: `AI Scene: ${q} (Style A)`,
+          thumbUrl: `https://image.pollinations.ai/prompt/${aiPrompt}?width=${pw}&height=${ph}&seed=101&nologo=true`,
+          mediaUrl: `https://image.pollinations.ai/prompt/${aiPrompt}?width=${pw}&height=${ph}&seed=101&nologo=true`,
+          width: pw,
+          height: ph,
+        },
+        {
+          id: `pollinations-2-${q.slice(0, 12)}`,
+          provider: "pollinations",
+          kind: "image",
+          title: `AI Scene: ${q} (Style B)`,
+          thumbUrl: `https://image.pollinations.ai/prompt/${aiPrompt}?width=${pw}&height=${ph}&seed=404&nologo=true`,
+          mediaUrl: `https://image.pollinations.ai/prompt/${aiPrompt}?width=${pw}&height=${ph}&seed=404&nologo=true`,
+          width: pw,
+          height: ph,
+        }
+      );
+    } else {
+      // 3d. Wikimedia Commons Videos (free open video clips, no API key required)
+      try {
+        const wmVidUrl = `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=6&gsrsearch=${encodeURIComponent(`${q} filetype:video`)}&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=640`;
+        const wmVidRes = await fetch(wmVidUrl, {
+          headers: { "User-Agent": "SyntaxOpsVideoEditor/1.0" },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (wmVidRes.ok) {
+          const wmData = (await wmVidRes.json()) as {
+            query?: {
+              pages?: Record<
+                string,
+                {
+                  pageid?: number;
+                  title?: string;
+                  imageinfo?: Array<{
+                    url?: string;
+                    thumburl?: string;
+                    width?: number;
+                    height?: number;
+                    mime?: string;
+                  }>;
+                }
+              >;
+            };
+          };
+          for (const page of Object.values(wmData.query?.pages || {})) {
+            const info = page.imageinfo?.[0];
+            if (!info?.url) continue;
+            const cleanTitle = (page.title || q).replace(/^File:/i, "").replace(/\.[^.]+$/, "");
+            results.push({
+              id: `wm-vid-${page.pageid || results.length}`,
+              provider: "wikimedia",
+              kind: "video",
+              title: cleanTitle.slice(0, 80),
+              thumbUrl: info.thumburl || "",
+              mediaUrl: info.url,
+              width: info.width,
+              height: info.height,
+            });
+          }
+        }
+      } catch {
+        // continue to NASA
+      }
+
+      // 3e. NASA Image & Video Library (public domain B-roll, no API key required)
+      try {
+        const nasaUrl = `https://images-api.nasa.gov/search?q=${encodeURIComponent(q)}&media_type=video&page_size=6`;
+        const nasaRes = await fetch(nasaUrl, { signal: AbortSignal.timeout(10000) });
+        if (nasaRes.ok) {
+          const nasaData = (await nasaRes.json()) as {
+            collection?: {
+              items?: Array<{
+                href?: string;
+                data?: Array<{ nasa_id?: string; title?: string }>;
+                links?: Array<{ href?: string; rel?: string }>;
+              }>;
+            };
+          };
+          for (const item of (nasaData.collection?.items || []).slice(0, 4)) {
+            const meta = item.data?.[0];
+            if (!meta?.nasa_id || !item.href) continue;
+            const thumb = item.links?.find((l) => l.rel === "preview")?.href || "";
+            try {
+              const assetRes = await fetch(item.href, { signal: AbortSignal.timeout(6000) });
+              if (!assetRes.ok) continue;
+              const assetList = (await assetRes.json()) as string[];
+              const mp4 =
+                assetList.find((u) => /~medium\.mp4$/i.test(u)) ||
+                assetList.find((u) => /~mobile\.mp4$/i.test(u)) ||
+                assetList.find((u) => /\.mp4$/i.test(u));
+              if (!mp4) continue;
+              results.push({
+                id: `nasa-vid-${meta.nasa_id}`,
+                provider: "nasa",
+                kind: "video",
+                title: (meta.title || q).slice(0, 80),
+                thumbUrl: thumb,
+                mediaUrl: mp4.replace(/^http:\/\//i, "https://"),
+              });
+            } catch {
+              // skip item if asset manifest fails
+            }
+          }
+        }
+      } catch {
+        // return what we have
+      }
+    }
+  }
+
   return NextResponse.json({
     success: true,
     needsApiKey: false,
+    usedKeylessFallback,
     query: q,
     kind,
     results,
@@ -225,8 +433,17 @@ export async function POST(request: Request) {
     const kind = body.kind === "video" ? "video" : "image";
     const title =
       typeof body.title === "string" && body.title.trim() ? body.title.trim().slice(0, 80) : "stock-asset";
-    const provider =
-      body.provider === "pixabay" ? "pixabay" : "pexels";
+    const allowedProviders: StockProvider[] = [
+      "pexels",
+      "pixabay",
+      "openverse",
+      "wikimedia",
+      "nasa",
+      "pollinations",
+    ];
+    const provider: StockProvider = allowedProviders.includes(body.provider as StockProvider)
+      ? (body.provider as StockProvider)
+      : "openverse";
 
     const handle = getS3Handle();
     if (!handle) {
@@ -236,7 +453,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const downloadRes = await fetch(mediaUrl, { signal: AbortSignal.timeout(30000) });
+    const downloadRes = await fetch(mediaUrl, {
+      headers: { "User-Agent": "SyntaxOpsVideoEditor/1.0" },
+      signal: AbortSignal.timeout(30000),
+    });
     if (!downloadRes.ok) {
       return NextResponse.json(
         { error: `Failed to download stock asset (HTTP ${downloadRes.status}).` },
@@ -247,7 +467,18 @@ export async function POST(request: Request) {
     const contentType =
       downloadRes.headers.get("content-type") ||
       (kind === "video" ? "video/mp4" : "image/jpeg");
-    const ext = kind === "video" ? "mp4" : contentType.includes("png") ? "png" : "jpg";
+    const ext =
+      kind === "video"
+        ? contentType.includes("webm") || mediaUrl.toLowerCase().includes(".webm")
+          ? "webm"
+          : contentType.includes("ogg") || mediaUrl.toLowerCase().includes(".ogv")
+            ? "ogv"
+            : "mp4"
+        : contentType.includes("png")
+          ? "png"
+          : contentType.includes("webp")
+            ? "webp"
+            : "jpg";
     const slug = normalizeLibraryKey(title).replace(/\s+/g, "-").slice(0, 40) || "asset";
     const id = `stock-${Date.now()}-${crypto.randomUUID().slice(0, 6)}`;
     const fileName = `${provider}-${slug}.${ext}`;

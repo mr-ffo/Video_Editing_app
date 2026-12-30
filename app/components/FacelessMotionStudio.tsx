@@ -31,7 +31,7 @@ const SCENE_TYPE_LABELS: Record<FacelessSceneType, string> = {
 
 interface StockMediaResult {
   id: string;
-  provider: "pexels" | "pixabay";
+  provider: "pexels" | "pixabay" | "openverse" | "wikimedia" | "nasa" | "pollinations";
   kind: "image" | "video";
   title: string;
   thumbUrl: string;
@@ -992,12 +992,12 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
             <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
               <div>
                 <h3 className="text-sm font-bold text-white">
-                  🎬 Free Stock B-Roll (Pexels / Pixabay → S3 Library)
+                  🎬 Free Stock B-Roll (No API Key Needed → S3 Library)
                 </h3>
                 <p className="text-[11px] text-slate-400">
                   {stockTargetSceneId
-                    ? "Pick an image to apply to this scene and save it to your S3 library for future reuse."
-                    : "Download HD stock images & videos into your S3 library for AI reuse across all devices."}
+                    ? "Searches Openverse, Wikimedia Commons, NASA & AI (plus Pexels/Pixabay if keys exist). Pick an image to apply & save to S3."
+                    : "Searches free keyless sources (Openverse, Wikimedia Commons, NASA & AI) and caches assets in your S3 library."}
                 </p>
               </div>
               <button
@@ -1073,7 +1073,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
 
               {isSearchingStock ? (
                 <div className="py-12 text-center text-xs text-slate-400">
-                  Searching free Pexels / Pixabay HD {stockKind}s...
+                  Searching free no-key stock {stockKind}s (Openverse, Wikimedia, NASA)...
                 </div>
               ) : stockResults.length > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
