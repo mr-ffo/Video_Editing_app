@@ -268,7 +268,7 @@ ${styleGuideText}
 
 RULES:
 1. Return STRICT JSON only (no markdown fences, no commentary).
-2. Mix scene types for visual variety: "hook", "stat", "gauge", "chart", "bullets", "flow", "code", "quote", "cta".
+2. Mix scene types for visual variety: "hook", "stat", "gauge", "chart", "bullets", "flow", "code", "quote", "cta". NEVER use the same "sceneType" twice in a row (motionmaxxing anti-slop pacing).
 3. Pick 1 strong "highlightWord" that appears verbatim inside "headline".
 4. Write a vivid photorealistic "visualPrompt" for EACH scene describing a dark, modern, cinematic photo/illustration matching that exact scene (no text inside the image).
 5. Assign fitting "sfx": "impact" (hook/cta), "whoosh" (stat/flow/gauge/chart), or "pop" (bullets/code).

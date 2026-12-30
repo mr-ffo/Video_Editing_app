@@ -996,32 +996,156 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
         }}
       />
 
-      {/* Ambient Accent Glow Orbs */}
-      <div
-        style={{
-          position: "absolute",
-          top: isPortrait ? 140 : -120,
-          left: -120,
-          width: isPortrait ? 600 : 720,
-          height: isPortrait ? 600 : 720,
-          borderRadius: 9999,
-          background: `radial-gradient(circle, ${accent}24 0%, transparent 68%)`,
-          transform: `translate(${driftX}px, ${driftY}px)`,
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          bottom: isPortrait ? 80 : -160,
-          left: "50%",
-          width: isPortrait ? 780 : 960,
-          height: 360,
-          marginLeft: isPortrait ? -390 : -480,
-          borderRadius: 9999,
-          background: `radial-gradient(ellipse, ${accent}22 0%, transparent 70%)`,
-          opacity: 0.75,
-        }}
-      />
+      {/* Style-Specific Visual Stage (mg-styles-15) */}
+      {styleSheet.id === "aurora-glass" ? (
+        <>
+          <div
+            style={{
+              position: "absolute",
+              top: "-10%",
+              left: "-12%",
+              width: "75%",
+              height: "55%",
+              borderRadius: 9999,
+              background: "radial-gradient(circle, rgba(168,85,247,0.42) 0%, transparent 68%)",
+              transform: `translate(${driftX * 1.4}px, ${driftY * 1.2}px)`,
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              top: "25%",
+              right: "-18%",
+              width: "70%",
+              height: "55%",
+              borderRadius: 9999,
+              background: "radial-gradient(circle, rgba(34,211,238,0.34) 0%, transparent 68%)",
+              transform: `translate(${-driftX}px, ${driftY}px)`,
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              bottom: "-12%",
+              left: "18%",
+              width: "72%",
+              height: "48%",
+              borderRadius: 9999,
+              background: "radial-gradient(circle, rgba(236,72,153,0.3) 0%, transparent 68%)",
+              transform: `translate(${driftX * 0.7}px, ${-driftY}px)`,
+            }}
+          />
+        </>
+      ) : styleSheet.id === "cyber-hud" ? (
+        <>
+          {/* Tactical FUI Corner Targeting Brackets */}
+          {[
+            { top: 72, left: 36, bt: true, bl: true },
+            { top: 72, right: 36, bt: true, br: true },
+            { bottom: 68, left: 36, bb: true, bl: true },
+            { bottom: 68, right: 36, bb: true, br: true },
+          ].map((c, idx) => (
+            <div
+              key={idx}
+              style={{
+                position: "absolute",
+                width: 44,
+                height: 44,
+                top: c.top,
+                bottom: c.bottom,
+                left: c.left,
+                right: c.right,
+                borderTop: c.bt ? `3px solid ${accent}` : undefined,
+                borderBottom: c.bb ? `3px solid ${accent}` : undefined,
+                borderLeft: c.bl ? `3px solid ${accent}` : undefined,
+                borderRight: c.br ? `3px solid ${accent}` : undefined,
+                opacity: 0.75,
+                pointerEvents: "none",
+              }}
+            />
+          ))}
+          {/* Subtle animated horizontal telemetry scanline */}
+          <div
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: `${(frame * 1.1) % 100}%`,
+              height: 2,
+              background: `linear-gradient(90deg, transparent, ${accent}66, transparent)`,
+              pointerEvents: "none",
+            }}
+          />
+        </>
+      ) : styleSheet.id === "bauhaus-bold" ? (
+        <>
+          {/* Asymmetric Swiss Modernist Geometric Color Blocks */}
+          <div
+            style={{
+              position: "absolute",
+              top: isPortrait ? -80 : -110,
+              right: isPortrait ? -60 : -40,
+              width: isPortrait ? 300 : 340,
+              height: isPortrait ? 300 : 340,
+              borderRadius: 9999,
+              backgroundColor: "#2563eb",
+              opacity: 0.9,
+              transform: `translate(${driftX * 0.25}px, ${driftY * 0.2}px)`,
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              bottom: isPortrait ? 40 : 20,
+              left: -50,
+              width: 190,
+              height: 190,
+              backgroundColor: "#f59e0b",
+              transform: `rotate(${18 + Math.sin(frame / 90) * 4}deg)`,
+              opacity: 0.92,
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              top: isPortrait ? 130 : 90,
+              left: 34,
+              width: 24,
+              height: 110,
+              backgroundColor: "#dc2626",
+            }}
+          />
+        </>
+      ) : (
+        <>
+          {/* Ambient Accent Glow Orbs */}
+          <div
+            style={{
+              position: "absolute",
+              top: isPortrait ? 140 : -120,
+              left: -120,
+              width: isPortrait ? 600 : 720,
+              height: isPortrait ? 600 : 720,
+              borderRadius: 9999,
+              background: `radial-gradient(circle, ${accent}24 0%, transparent 68%)`,
+              transform: `translate(${driftX}px, ${driftY}px)`,
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              bottom: isPortrait ? 80 : -160,
+              left: "50%",
+              width: isPortrait ? 780 : 960,
+              height: 360,
+              marginLeft: isPortrait ? -390 : -480,
+              borderRadius: 9999,
+              background: `radial-gradient(ellipse, ${accent}22 0%, transparent 70%)`,
+              opacity: 0.75,
+            }}
+          />
+        </>
+      )}
 
       {/* Looping Ambient Tech Background Music */}
       {resolvedPlan.enableMusic !== false && (
