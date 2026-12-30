@@ -86,10 +86,83 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [modelUsed, setModelUsed] = useState<string>(initialPlan ? "Cloud Loaded" : "");
   const [plan, setPlan] = useState<FacelessVideoPlan | null>(initialPlan);
+  const [historyPast, setHistoryPast] = useState<FacelessVideoPlan[]>([]);
+  const [historyFuture, setHistoryFuture] = useState<FacelessVideoPlan[]>([]);
+
+  const commitPlan = React.useCallback(
+    (nextPlan: FacelessVideoPlan) => {
+      setPlan((prev) => {
+        if (prev) {
+          setHistoryPast((past) => [...past.slice(-39), prev]);
+          setHistoryFuture([]);
+        }
+        return nextPlan;
+      });
+    },
+    []
+  );
+
+  const handleUndo = React.useCallback(() => {
+    setHistoryPast((past) => {
+      if (past.length === 0) return past;
+      const previous = past[past.length - 1];
+      setPlan((current) => {
+        if (current) {
+          setHistoryFuture((future) => [current, ...future.slice(0, 39)]);
+        }
+        if (previous?.styleSheet?.id) {
+          setStyleSheetId(previous.styleSheet.id);
+        }
+        return previous;
+      });
+      return past.slice(0, -1);
+    });
+  }, []);
+
+  const handleRedo = React.useCallback(() => {
+    setHistoryFuture((future) => {
+      if (future.length === 0) return future;
+      const next = future[0];
+      setPlan((current) => {
+        if (current) {
+          setHistoryPast((past) => [...past.slice(-39), current]);
+        }
+        if (next?.styleSheet?.id) {
+          setStyleSheetId(next.styleSheet.id);
+        }
+        return next;
+      });
+      return future.slice(1);
+    });
+  }, []);
+
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      // Let native undo/redo work inside text fields
+      if (tag === "input" || tag === "textarea" || target?.isContentEditable) {
+        return;
+      }
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      if (e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if ((e.key.toLowerCase() === "z" && e.shiftKey) || e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleUndo, handleRedo]);
 
   React.useEffect(() => {
     if (!initialPlan) return;
     setPlan(initialPlan);
+    setHistoryPast([]);
+    setHistoryFuture([]);
     setAspectRatio(initialPlan.aspectRatio || "9:16");
     setStyleSheetId(initialPlan.styleSheet?.id || DEFAULT_STYLE_SHEET.id);
     setCustomStyleNotes(initialPlan.styleSheet?.customNotes || "");
@@ -153,6 +226,8 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
       const data = await parseSafeJson(res);
       if (!res.ok) throw new Error(data.error || "Failed to generate motion video.");
       setPlan(data.plan as FacelessVideoPlan);
+      setHistoryPast([]);
+      setHistoryFuture([]);
       setModelUsed(data.modelUsed || "Gemini AI");
       setExportState("idle");
       setExportDownloadUrl(null);
@@ -171,7 +246,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
     const totalDurationSeconds = Number(
       nextScenes.reduce((acc, s) => acc + Math.max(1.5, Number(s.durationSeconds) || 3.5), 0).toFixed(1)
     );
-    setPlan({ ...plan, scenes: nextScenes, totalDurationSeconds });
+    commitPlan({ ...plan, scenes: nextScenes, totalDurationSeconds });
   };
 
   const applyStyleLive = (nextStyleId: string, nextEnableSfx?: boolean) => {
@@ -179,7 +254,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
     const sfxFlag = nextEnableSfx ?? enableSfx;
     if (plan) {
       const base = getStyleSheetById(nextStyleId);
-      setPlan({
+      commitPlan({
         ...plan,
         styleSheet: {
           ...base,
@@ -202,7 +277,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
       sfx: "pop",
     };
     const nextScenes = [...plan.scenes, newScene];
-    setPlan({
+    commitPlan({
       ...plan,
       scenes: nextScenes,
       totalDurationSeconds: Number(nextScenes.reduce((a, s) => a + s.durationSeconds, 0).toFixed(1)),
@@ -759,7 +834,27 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                   {approvedSceneIds.length}/{plan.scenes.length} Approved
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex items-center rounded-lg border border-white/10 bg-[#0b0b0d] p-0.5">
+                  <button
+                    type="button"
+                    disabled={historyPast.length === 0}
+                    onClick={handleUndo}
+                    title="Undo (Ctrl+Z)"
+                    className="rounded-md px-2 py-1 text-[11px] font-semibold text-zinc-200 hover:bg-white/10 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    ↩ Undo
+                  </button>
+                  <button
+                    type="button"
+                    disabled={historyFuture.length === 0}
+                    onClick={handleRedo}
+                    title="Redo (Ctrl+Shift+Z)"
+                    className="rounded-md px-2 py-1 text-[11px] font-semibold text-zinc-200 hover:bg-white/10 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    ↪ Redo
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() => handleOpenStockModal(null, plan.title || "technology")}
@@ -883,7 +978,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                         onClick={() => {
                           const copy = [...plan.scenes];
                           [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
-                          setPlan({ ...plan, scenes: copy });
+                          commitPlan({ ...plan, scenes: copy });
                         }}
                         className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 disabled:opacity-30 cursor-pointer"
                         title="Move earlier"
@@ -896,7 +991,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                         onClick={() => {
                           const copy = [...plan.scenes];
                           [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
-                          setPlan({ ...plan, scenes: copy });
+                          commitPlan({ ...plan, scenes: copy });
                         }}
                         className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 disabled:opacity-30 cursor-pointer"
                         title="Move later"
@@ -924,7 +1019,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                           type="button"
                           onClick={() => {
                             const nextScenes = plan.scenes.filter((s) => s.id !== scene.id);
-                            setPlan({
+                            commitPlan({
                               ...plan,
                               scenes: nextScenes,
                               totalDurationSeconds: Number(
