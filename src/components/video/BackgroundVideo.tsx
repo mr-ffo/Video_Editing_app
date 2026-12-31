@@ -1,5 +1,5 @@
 import React from "react";
-import { OffthreadVideo, staticFile } from "remotion";
+import { OffthreadVideo, Video, getRemotionEnvironment, staticFile } from "remotion";
 
 export interface BackgroundVideoProps {
   src?: string;
@@ -36,6 +36,7 @@ export const BackgroundVideo: React.FC<BackgroundVideoProps> = ({
   grain = false,
   videoFilter,
 }) => {
+  const isPlayer = getRemotionEnvironment().isPlayer;
   const trimmedSrc = src ? src.trim() : "";
   if (!trimmedSrc) {
     return null;
@@ -50,6 +51,8 @@ export const BackgroundVideo: React.FC<BackgroundVideoProps> = ({
       ? trimmedSrc
       : staticFile(trimmedSrc);
 
+  const VideoTag = isPlayer ? Video : OffthreadVideo;
+
   return (
     <div
       style={{
@@ -62,11 +65,12 @@ export const BackgroundVideo: React.FC<BackgroundVideoProps> = ({
         ...style,
       }}
     >
-      <OffthreadVideo
+      <VideoTag
         src={resolvedSrc}
         volume={volume}
         playbackRate={playbackRate}
         muted={muted}
+        playsInline={isPlayer ? true : undefined}
         style={{
           width: "100%",
           height: "100%",

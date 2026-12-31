@@ -1,5 +1,12 @@
 import React from "react";
-import { OffthreadVideo, Series, staticFile, useVideoConfig } from "remotion";
+import {
+  OffthreadVideo,
+  Series,
+  Video,
+  getRemotionEnvironment,
+  staticFile,
+  useVideoConfig,
+} from "remotion";
 import type { CutRegion, WordTimestamp } from "../../types/video";
 import { calculateSpeechSegments, detectSilenceAndFillers } from "./cutOptimizer";
 
@@ -61,6 +68,7 @@ export const SmartVideo: React.FC<SmartVideoProps> = ({
   style,
 }) => {
   const { fps, durationInFrames: configDuration } = useVideoConfig();
+  const isPlayer = getRemotionEnvironment().isPlayer;
   const duration = totalDurationInFrames ?? configDuration ?? 1800;
 
   const trimmedSrc = src ? src.trim() : "";
@@ -96,6 +104,8 @@ export const SmartVideo: React.FC<SmartVideoProps> = ({
     punchInOnCuts
   );
 
+  const VideoTag = isPlayer ? Video : OffthreadVideo;
+
   return (
     <div
       style={{
@@ -112,11 +122,12 @@ export const SmartVideo: React.FC<SmartVideoProps> = ({
       {/* Spliced speech segments via Remotion Series */}
       {speechSegments.length === 1 ? (
         // Single segment (no cuts needed)
-        <OffthreadVideo
+        <VideoTag
           src={resolvedSrc}
           playbackRate={playbackRate}
           volume={volume}
           muted={muted}
+          playsInline={isPlayer ? true : undefined}
           style={{
             width: "100%",
             height: "100%",
@@ -142,13 +153,14 @@ export const SmartVideo: React.FC<SmartVideoProps> = ({
                   overflow: "hidden",
                 }}
               >
-                <OffthreadVideo
+                <VideoTag
                   src={resolvedSrc}
                   startFrom={seg.startFrame}
                   endAt={seg.endFrame}
                   playbackRate={playbackRate}
                   volume={volume}
                   muted={muted}
+                  playsInline={isPlayer ? true : undefined}
                   style={{
                     width: "100%",
                     height: "100%",
