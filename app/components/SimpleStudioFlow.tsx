@@ -1451,6 +1451,15 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
       added.forEach(async ({ file, asset }) => {
         try {
           const uploaded = await uploadFileOrBlobToS3(file, file.name);
+          const cleanLabel = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim() || file.name;
+          void syncAssetToMediaLibrary(
+            {
+              ...asset,
+              s3Key: uploaded.fileKey,
+              src: uploaded.readUrl || uploaded.publicUrl || "",
+            },
+            cleanLabel
+          );
           if (activeProjectIdRef.current === targetProjectId) {
             setMediaAssets((prev) =>
               prev.map((a) =>
