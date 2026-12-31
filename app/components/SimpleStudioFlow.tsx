@@ -19,6 +19,7 @@ import {
   detectSpeechRangesFromMediaUrl,
   smartSyncSubtitles,
 } from "../../src/lib/subtitleSync";
+import { analyzeVideoColorGrade } from "../../src/lib/autoColorGrade";
 import type { CutRegion } from "../../src/types/video";
 import {
   extractAudioWavChunksForAi,
@@ -216,6 +217,34 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   const [planHistoryFuture, setPlanHistoryFuture] = useState<AiEditPlan[]>([]);
   const [isSmartSyncing, setIsSmartSyncing] = useState<boolean>(false);
   const [smartSyncStatus, setSmartSyncStatus] = useState<string | null>(null);
+  const [isAutoGrading, setIsAutoGrading] = useState<boolean>(false);
+  const [autoGradeNote, setAutoGradeNote] = useState<string | null>(null);
+  const lastAutoGradedUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (stage !== "review" || !aiPlan || !videoUrl) return;
+    if (aiPlan.colorGrade?.preset) return;
+    if (lastAutoGradedUrlRef.current === videoUrl) return;
+    lastAutoGradedUrlRef.current = videoUrl;
+    let cancelled = false;
+    setIsAutoGrading(true);
+    void analyzeVideoColorGrade(videoUrl)
+      .then((result) => {
+        if (cancelled) return;
+        setAiPlan((prev) =>
+          prev && !prev.colorGrade?.preset
+            ? { ...prev, colorGrade: result.colorGrade }
+            : prev
+        );
+        setAutoGradeNote(result.reason);
+      })
+      .finally(() => {
+        if (!cancelled) setIsAutoGrading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [stage, aiPlan, videoUrl]);
 
   const commitAiPlan = useCallback((nextPlan: AiEditPlan) => {
     setAiPlan((prev) => {
@@ -2707,26 +2736,58 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                     Applies to your video underneath while keeping captions sharp.
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    commitAiPlan({
-                      ...aiPlan,
-                      colorGrade: {
-                        preset: "natural",
-                        contrast: 1,
-                        saturation: 1,
-                        brightness: 1,
-                        vignette: 0,
-                        warmth: 0,
-                      },
-                    })
-                  }
-                  className="rounded-md border border-white/10 bg-[#0b0b0d] px-2 py-1 text-[10px] font-semibold text-zinc-300 hover:bg-white/10 cursor-pointer"
-                >
-                  Reset
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={isAutoGrading || !videoUrl}
+                    onClick={async () => {
+                      if (!videoUrl) return;
+                      setIsAutoGrading(true);
+                      setAutoGradeNote(null);
+                      try {
+                        const result = await analyzeVideoColorGrade(videoUrl);
+                        commitAiPlan({
+                          ...aiPlan,
+                          colorGrade: result.colorGrade,
+                        });
+                        setAutoGradeNote(result.reason);
+                      } finally {
+                        setIsAutoGrading(false);
+                      }
+                    }}
+                    title="Analyze your video's lighting, contrast, saturation & warmth to automatically pick the best studio look"
+                    className="rounded-md bg-white px-2.5 py-1 text-[10px] font-bold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40 cursor-pointer"
+                  >
+                    {isAutoGrading ? "Analyzing..." : "Auto Grade"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAutoGradeNote(null);
+                      commitAiPlan({
+                        ...aiPlan,
+                        colorGrade: {
+                          preset: "natural",
+                          contrast: 1,
+                          saturation: 1,
+                          brightness: 1,
+                          vignette: 0,
+                          warmth: 0,
+                        },
+                      });
+                    }}
+                    className="rounded-md border border-white/10 bg-[#0b0b0d] px-2 py-1 text-[10px] font-semibold text-zinc-300 hover:bg-white/10 cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </div>
               </div>
+
+              {autoGradeNote && (
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-medium text-emerald-200">
+                  {autoGradeNote}
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-1.5">
                 {(
