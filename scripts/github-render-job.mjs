@@ -230,35 +230,76 @@ async function prepare() {
         }
       }
 
-      // 2. Generate free realistic neural voiceover MP3 with edge-tts & auto-fit duration
-      if (wantVoiceover && typeof scene.narration === "string" && scene.narration.trim()) {
-        const voFile = `scene-vo-${i}.mp3`;
-        const voPath = path.join(assetsDir, voFile);
+    }
+
+    // 2. Generate ONE unbroken continuous neural voiceover MP3 (zero breaks or tone resets between scenes!)
+    if (wantVoiceover) {
+      const narrationParts = plan.scenes.map((s) => {
+        const raw = typeof s?.narration === "string" ? s.narration.trim() : "";
+        if (!raw) return "";
+        return /[.!?]$/.test(raw) ? raw : `${raw}.`;
+      });
+      const fullScript = narrationParts.filter(Boolean).join(" ");
+      if (fullScript.length > 0) {
+        const fullVoFile = "full-voiceover.mp3";
+        const fullVoPath = path.join(assetsDir, fullVoFile);
         try {
           execFileSync(
             "python3",
-            ["-m", "edge_tts", "--voice", voiceName, "--text", scene.narration.trim(), "--write-media", voPath],
-            { stdio: "pipe", timeout: 30000 }
+            ["-m", "edge_tts", "--voice", voiceName, "--text", fullScript, "--write-media", fullVoPath],
+            { stdio: "pipe", timeout: 90000 }
           );
-          if (fs.existsSync(voPath) && fs.statSync(voPath).size > 500) {
-            scene.voiceoverSrc = `gh-assets/${voFile}`;
+          if (fs.existsSync(fullVoPath) && fs.statSync(fullVoPath).size > 1000) {
+            plan.fullVoiceoverSrc = `gh-assets/${fullVoFile}`;
+            // Measure real audio duration and align scene cuts proportionally by speaking length
             try {
               const durOut = execFileSync(
                 "ffprobe",
-                ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", voPath],
+                ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", fullVoPath],
                 { encoding: "utf-8", stdio: "pipe" }
               ).trim();
-              const audioSec = parseFloat(durOut);
-              if (Number.isFinite(audioSec) && audioSec > 0.5) {
-                scene.durationSeconds = Number(Math.max(Number(scene.durationSeconds) || 3, audioSec + 0.45).toFixed(1));
+              const totalAudioSec = parseFloat(durOut);
+              if (Number.isFinite(totalAudioSec) && totalAudioSec > 1) {
+                const weights = narrationParts.map((txt, idx) =>
+                  Math.max(8, txt.length || Math.round((Number(plan.scenes[idx]?.durationSeconds) || 3) * 14))
+                );
+                const weightSum = weights.reduce((a, b) => a + b, 0);
+                const targetTotal = totalAudioSec + 0.35;
+                for (let i = 0; i < plan.scenes.length; i++) {
+                  const share = (weights[i] / Math.max(1, weightSum)) * targetTotal;
+                  plan.scenes[i].durationSeconds = Number(Math.max(1.8, share).toFixed(2));
+                }
+                console.log(
+                  `Generated continuous voiceover (${voiceName}) -> ${totalAudioSec.toFixed(1)}s across ${plan.scenes.length} scenes`
+                );
               }
             } catch {
-              // keep planned duration if ffprobe isn't present
+              console.log(`Generated continuous voiceover (${voiceName}) (ffprobe unavailable, keeping planned durations)`);
             }
-            console.log(`Generated voiceover[${i}] (${voiceName}) -> ${scene.durationSeconds}s`);
           }
-        } catch (voErr) {
-          console.warn(`Voiceover skipped for scene[${i}]:`, voErr instanceof Error ? voErr.message : String(voErr));
+        } catch (fullErr) {
+          console.warn(
+            "Continuous voiceover failed, falling back to per-scene:",
+            fullErr instanceof Error ? fullErr.message : String(fullErr)
+          );
+          for (let i = 0; i < plan.scenes.length; i++) {
+            const scene = plan.scenes[i];
+            if (!scene || typeof scene.narration !== "string" || !scene.narration.trim()) continue;
+            const voFile = `scene-vo-${i}.mp3`;
+            const voPath = path.join(assetsDir, voFile);
+            try {
+              execFileSync(
+                "python3",
+                ["-m", "edge_tts", "--voice", voiceName, "--text", scene.narration.trim(), "--write-media", voPath],
+                { stdio: "pipe", timeout: 30000 }
+              );
+              if (fs.existsSync(voPath) && fs.statSync(voPath).size > 500) {
+                scene.voiceoverSrc = `gh-assets/${voFile}`;
+              }
+            } catch {
+              // skip scene voiceover on error
+            }
+          }
         }
       }
     }

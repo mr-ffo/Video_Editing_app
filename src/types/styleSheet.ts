@@ -83,5 +83,7 @@ export interface FacelessVideoPlan {
   musicVolume?: number;
   enableVoiceover?: boolean;
   voiceName?: string;
+  /** Single unbroken continuous narration track generated at render time */
+  fullVoiceoverSrc?: string;
   scenes: FacelessScene[];
 }

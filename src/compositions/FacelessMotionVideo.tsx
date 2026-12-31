@@ -1902,12 +1902,25 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
       {resolvedPlan.enableMusic !== false && (
         <Audio
           src={staticFile("sfx/bg-music.wav")}
-          volume={Math.min(0.35, resolvedPlan.musicVolume ?? 0.14)}
+          volume={Math.min(0.35, resolvedPlan.musicVolume ?? 0.12)}
           loop
         />
       )}
 
-      {/* Scenes, AI Voiceover Narration & Synced Sound Effects */}
+      {/* Single Unbroken Continuous AI Narration Track (no breaks or tone resets between scenes) */}
+      {resolvedPlan.fullVoiceoverSrc && (
+        <Audio
+          src={
+            resolvedPlan.fullVoiceoverSrc.startsWith("http") ||
+            resolvedPlan.fullVoiceoverSrc.startsWith("data:")
+              ? resolvedPlan.fullVoiceoverSrc
+              : staticFile(resolvedPlan.fullVoiceoverSrc)
+          }
+          volume={1}
+        />
+      )}
+
+      {/* Scenes, AI Voiceover Narration (fallback) & Synced Sound Effects */}
       {sceneTimings.map(({ scene, from, dur }, idx) => (
         <Sequence
           key={scene.id || `fm-scene-${idx}`}
@@ -1933,7 +1946,7 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
               sceneIndex={idx}
             />
           )}
-          {scene.voiceoverSrc && (
+          {!resolvedPlan.fullVoiceoverSrc && scene.voiceoverSrc && (
             <Audio
               src={
                 scene.voiceoverSrc.startsWith("http") || scene.voiceoverSrc.startsWith("data:")
