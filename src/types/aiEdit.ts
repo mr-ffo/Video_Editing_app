@@ -191,6 +191,10 @@ export interface AiEditPlan {
     vignette?: number;    // 0 - 0.7 (default 0)
     warmth?: number;      // 0 - 0.35 sepia tint (default 0)
   };
+  backgroundRemoval?: {
+    enabled: boolean;
+    mode: "blur" | "dark-studio" | "editorial-grid" | "green-screen";
+  };
   styleSheetId?: string;
   customStyleNotes?: string;
   zoomCues?: ZoomCue[];

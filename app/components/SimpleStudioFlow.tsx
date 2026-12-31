@@ -2918,6 +2918,66 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               </div>
             </div>
 
+            {/* Smart AI Background Removal / Replacement (GitHub Actions export) */}
+            <div className="rounded-2xl border border-white/10 bg-[#141519] p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                    Smart Background
+                  </h3>
+                  <span className="text-[10px] text-zinc-500">
+                    AI cutout &amp; studio replacement runs free on cloud export (MediaPipe).
+                  </span>
+                </div>
+                {aiPlan.backgroundRemoval?.enabled && (
+                  <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                    Active on export
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "off", label: "Original" },
+                    { id: "blur", label: "Studio Blur" },
+                    { id: "dark-studio", label: "Dark Studio" },
+                    { id: "editorial-grid", label: "Editorial Grid" },
+                    { id: "green-screen", label: "Green Screen" },
+                  ] as const
+                ).map((opt) => {
+                  const active =
+                    opt.id === "off"
+                      ? !aiPlan.backgroundRemoval?.enabled
+                      : Boolean(
+                          aiPlan.backgroundRemoval?.enabled &&
+                            aiPlan.backgroundRemoval.mode === opt.id
+                        );
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        commitAiPlan({
+                          ...aiPlan,
+                          backgroundRemoval:
+                            opt.id === "off"
+                              ? { enabled: false, mode: "blur" }
+                              : { enabled: true, mode: opt.id },
+                        })
+                      }
+                      className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? "border-white bg-white text-zinc-950"
+                          : "border-white/10 bg-[#0b0b0d] text-zinc-300 hover:border-white/25 hover:text-white"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Spoken Subtitles (Seek, Sync Offset & Inline Timing Edit) */}
             {aiPlan.subtitles && aiPlan.subtitles.length > 0 && (
               <div className="rounded-2xl border border-white/10 bg-[#141519] p-4 space-y-3">

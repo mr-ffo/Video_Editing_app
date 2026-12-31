@@ -309,6 +309,123 @@ async function prepare() {
     );
   }
 
+  // Optional Smart AI Background Removal / Replacement (MediaPipe Selfie Segmentation)
+  const bgCfg = inputProps.aiEditPlan?.backgroundRemoval;
+  if (
+    bgCfg &&
+    bgCfg.enabled &&
+    typeof inputProps.videoSrc === "string" &&
+    inputProps.videoSrc.startsWith("gh-assets/")
+  ) {
+    const mode = String(bgCfg.mode || "blur");
+    const srcAbs = path.resolve("public", inputProps.videoSrc);
+    const outRel = `gh-assets/bg-replaced-${Date.now()}.mp4`;
+    const outAbs = path.resolve("public", outRel);
+    const rawOutAbs = path.resolve("tmp-render-bg-raw.mp4");
+    const { execFileSync } = await import("node:child_process");
+
+    if (fs.existsSync(srcAbs)) {
+      console.log(`Running Smart Background (${mode}) via MediaPipe Selfie Segmentation...`);
+      try {
+        // Install lightweight CPU packages only when the user actually enables Smart Background
+        execFileSync(
+          "python3",
+          ["-m", "pip", "install", "-q", "mediapipe", "opencv-python-headless", "numpy"],
+          { stdio: "pipe", timeout: 180000 }
+        );
+        const pyScript = `
+import sys, cv2, numpy as np, mediapipe as mp
+src, dst, mode = sys.argv[1], sys.argv[2], sys.argv[3]
+cap = cv2.VideoCapture(src)
+fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+out = cv2.VideoWriter(dst, fourcc, fps, (w, h))
+seg = mp.solutions.selfie_segmentation.SelfieSegmentation(model_selection=1)
+
+# Pre-build static studio background if needed
+bg_static = None
+if mode == "dark-studio":
+    bg_static = np.full((h, w, 3), (20, 18, 16), dtype=np.uint8)
+    cv2.circle(bg_static, (w // 2, int(h * 0.38)), int(min(w, h) * 0.55), (48, 36, 28), -1)
+    bg_static = cv2.GaussianBlur(bg_static, (0, 0), sigmaX=max(25, w // 12))
+elif mode == "editorial-grid":
+    bg_static = np.full((h, w, 3), (245, 249, 250), dtype=np.uint8)
+    for x in range(0, w, 42):
+        cv2.line(bg_static, (x, 0), (x, h), (225, 229, 232), 1)
+    for y in range(0, h, 42):
+        cv2.line(bg_static, (0, y), (w, y), (225, 229, 232), 1)
+elif mode == "green-screen":
+    bg_static = np.full((h, w, 3), (64, 177, 0), dtype=np.uint8)
+
+while True:
+    ok, frame = cap.read()
+    if not ok:
+        break
+    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    mask = seg.process(rgb).segmentation_mask
+    mask = cv2.GaussianBlur(mask, (9, 9), 0)
+    alpha = np.clip((mask - 0.35) / 0.35, 0.0, 1.0)[..., None]
+    if bg_static is not None:
+        bg = bg_static
+    else:
+        bg = cv2.GaussianBlur(frame, (0, 0), sigmaX=24)
+    comp = (frame * alpha + bg * (1.0 - alpha)).astype(np.uint8)
+    out.write(comp)
+
+cap.release()
+out.release()
+`;
+        execFileSync("python3", ["-c", pyScript, srcAbs, rawOutAbs, mode], {
+          stdio: "pipe",
+          timeout: 600000,
+        });
+        // Re-mux with original audio track & H.264 yuv420p for crisp Remotion decoding
+        execFileSync(
+          "ffmpeg",
+          [
+            "-y",
+            "-v",
+            "error",
+            "-i",
+            rawOutAbs,
+            "-i",
+            srcAbs,
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0?",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-shortest",
+            outAbs,
+          ],
+          { stdio: "pipe", timeout: 300000 }
+        );
+        fs.rmSync(rawOutAbs, { force: true });
+        if (fs.existsSync(outAbs) && fs.statSync(outAbs).size > 5000) {
+          inputProps.videoSrc = outRel;
+          console.log(`Smart Background (${mode}) applied -> ${outRel}`);
+        }
+      } catch (bgErr) {
+        console.warn(
+          "Smart Background skipped (falling back to original video):",
+          bgErr instanceof Error ? bgErr.message : String(bgErr)
+        );
+        fs.rmSync(rawOutAbs, { force: true });
+      }
+    }
+  }
+
   fs.mkdirSync(path.resolve("tmp-render"), { recursive: true });
   fs.writeFileSync(
     path.resolve("tmp-render/props.resolved.json"),
