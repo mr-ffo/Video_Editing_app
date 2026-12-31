@@ -27,6 +27,7 @@ import {
 import type { AspectRatio } from "../../src/types/scene";
 import { ASPECT_RATIOS } from "../../src/types/scene";
 import {
+  parseSafeJson,
   refreshS3MediaUrls,
   uploadFileOrBlobToS3,
   type UploadedS3Media,
@@ -1082,9 +1083,12 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(transcribeBody),
             });
-            const transData = await transRes.json();
+            const transData = await parseSafeJson(transRes);
             if (!transRes.ok) {
-              throw new Error(transData.error || "Speech transcription failed.");
+              throw new Error(
+                transData.error ||
+                  `Transcription server timed out (HTTP ${transRes.status}).`
+              );
             }
 
             const chunkSegs: SubtitleSegment[] = Array.isArray(transData.segments)
@@ -3337,21 +3341,35 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                 Or try sample video
               </button>
 
-              <button
-                type="button"
-                disabled={!canProceedStep1 || isTranscribing}
-                onClick={() => extractCaptionsForCurrentVideo()}
-                className="flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-white px-5 py-2.5 text-sm font-bold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40 transition-colors cursor-pointer"
-              >
-                {isTranscribing ? (
-                  <>
-                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-zinc-950 border-t-transparent" />
-                    <span>{transcribeProgress || "Extracting captions..."}</span>
-                  </>
-                ) : (
-                  <span>Next: Auto Captions →</span>
-                )}
-              </button>
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <button
+                  type="button"
+                  disabled={!canProceedStep1 || isTranscribing}
+                  onClick={() => {
+                    setIncludeSubtitles(false);
+                    setStep(3);
+                  }}
+                  title="Already added subtitles in another app? Skip caption extraction and go straight to Hooks & Edits."
+                  className="flex-1 sm:flex-initial rounded-lg border border-white/10 bg-[#0b0b0d] px-4 py-2.5 text-xs font-semibold text-zinc-200 hover:bg-white/10 disabled:opacity-40 cursor-pointer"
+                >
+                  Skip Captions
+                </button>
+                <button
+                  type="button"
+                  disabled={!canProceedStep1 || isTranscribing}
+                  onClick={() => extractCaptionsForCurrentVideo()}
+                  className="flex flex-1 sm:flex-initial items-center justify-center gap-2 rounded-lg bg-white px-5 py-2.5 text-sm font-bold text-zinc-950 hover:bg-zinc-200 disabled:opacity-40 transition-colors cursor-pointer"
+                >
+                  {isTranscribing ? (
+                    <>
+                      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-zinc-950 border-t-transparent" />
+                      <span>{transcribeProgress || "Extracting captions..."}</span>
+                    </>
+                  ) : (
+                    <span>Next: Auto Captions →</span>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         )}
