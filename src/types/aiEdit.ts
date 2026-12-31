@@ -183,6 +183,14 @@ export interface AiEditPlan {
   sfxVolume?: number;
   enableMusic?: boolean;
   musicVolume?: number;
+  colorGrade?: {
+    preset?: "natural" | "studio-crisp" | "cinema-film" | "teal-orange" | "moody-matte" | "warm-glow";
+    contrast?: number;    // 0.7 - 1.5 (default 1.0)
+    saturation?: number;  // 0.5 - 1.6 (default 1.0)
+    brightness?: number;  // 0.75 - 1.3 (default 1.0)
+    vignette?: number;    // 0 - 0.7 (default 0)
+    warmth?: number;      // 0 - 0.35 sepia tint (default 0)
+  };
   styleSheetId?: string;
   customStyleNotes?: string;
   zoomCues?: ZoomCue[];

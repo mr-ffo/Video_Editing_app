@@ -152,9 +152,26 @@ export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
       />
     );
 
+    const grade = aiEditPlan.colorGrade;
+    const contrast = grade?.contrast ?? 1;
+    const saturation = grade?.saturation ?? 1;
+    const brightness = grade?.brightness ?? 1;
+    const warmth = grade?.warmth ?? 0;
+    const vignette = grade?.vignette ?? 0;
+    const hasFilter =
+      Math.abs(contrast - 1) > 0.01 ||
+      Math.abs(saturation - 1) > 0.01 ||
+      Math.abs(brightness - 1) > 0.01 ||
+      warmth > 0.005;
+    const videoFilter = hasFilter
+      ? `brightness(${brightness}) contrast(${contrast}) saturate(${saturation})${warmth > 0.005 ? ` sepia(${warmth})` : ""}`
+      : undefined;
+
     const zoomedVideoElement = (
       <SmartZoomLayer zoomCues={aiEditPlan.zoomCues}>
-        {baseVideoElement}
+        <AbsoluteFill style={{ filter: videoFilter }}>
+          {baseVideoElement}
+        </AbsoluteFill>
       </SmartZoomLayer>
     );
 
@@ -167,6 +184,28 @@ export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
           </SplitScreenContainer>
         ) : (
           zoomedVideoElement
+        )}
+
+        {/* Studio Lens Vignette (only affects video backdrop, never text) */}
+        {vignette > 0.01 && (
+          <AbsoluteFill
+            style={{
+              background: `radial-gradient(ellipse at center, transparent 48%, rgba(0,0,0,${Math.min(0.75, vignette)}) 100%)`,
+              pointerEvents: "none",
+            }}
+          />
+        )}
+
+        {/* Optional Teal & Orange cinematic shadow/highlight split tint */}
+        {grade?.preset === "teal-orange" && (
+          <AbsoluteFill
+            style={{
+              background:
+                "linear-gradient(135deg, rgba(6,182,212,0.12) 0%, transparent 48%, rgba(249,115,22,0.14) 100%)",
+              mixBlendMode: "soft-light",
+              pointerEvents: "none",
+            }}
+          />
         )}
 
         {/* User Picture & Video Pop-Ups */}

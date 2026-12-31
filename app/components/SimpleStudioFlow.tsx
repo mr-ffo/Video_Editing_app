@@ -2696,6 +2696,166 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
               </div>
             </div>
 
+            {/* Pro Studio Color Grade (live preview + MP4 export) */}
+            <div className="rounded-2xl border border-white/10 bg-[#141519] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                    Studio Color Grade
+                  </h3>
+                  <span className="text-[10px] text-zinc-500">
+                    Applies to your video underneath while keeping captions sharp.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitAiPlan({
+                      ...aiPlan,
+                      colorGrade: {
+                        preset: "natural",
+                        contrast: 1,
+                        saturation: 1,
+                        brightness: 1,
+                        vignette: 0,
+                        warmth: 0,
+                      },
+                    })
+                  }
+                  className="rounded-md border border-white/10 bg-[#0b0b0d] px-2 py-1 text-[10px] font-semibold text-zinc-300 hover:bg-white/10 cursor-pointer"
+                >
+                  Reset
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "natural", label: "Natural", contrast: 1.0, saturation: 1.0, brightness: 1.0, vignette: 0, warmth: 0 },
+                    { id: "studio-crisp", label: "Studio Crisp", contrast: 1.14, saturation: 1.12, brightness: 1.03, vignette: 0.22, warmth: 0 },
+                    { id: "cinema-film", label: "Cinema Film", contrast: 1.2, saturation: 1.08, brightness: 0.97, vignette: 0.36, warmth: 0.06 },
+                    { id: "teal-orange", label: "Teal & Orange", contrast: 1.18, saturation: 1.16, brightness: 0.98, vignette: 0.34, warmth: 0.04 },
+                    { id: "moody-matte", label: "Moody Matte", contrast: 1.06, saturation: 0.82, brightness: 0.94, vignette: 0.44, warmth: 0.05 },
+                    { id: "warm-glow", label: "Warm Glow", contrast: 1.1, saturation: 1.18, brightness: 1.04, vignette: 0.2, warmth: 0.14 },
+                  ] as const
+                ).map((p) => {
+                  const active = (aiPlan.colorGrade?.preset || "natural") === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() =>
+                        commitAiPlan({
+                          ...aiPlan,
+                          colorGrade: {
+                            preset: p.id,
+                            contrast: p.contrast,
+                            saturation: p.saturation,
+                            brightness: p.brightness,
+                            vignette: p.vignette,
+                            warmth: p.warmth,
+                          },
+                        })
+                      }
+                      className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? "border-white bg-white text-zinc-950"
+                          : "border-white/10 bg-[#0b0b0d] text-zinc-300 hover:border-white/25 hover:text-white"
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 pt-1 text-[10px] text-zinc-400">
+                <label className="space-y-1">
+                  <div className="flex justify-between">
+                    <span>Contrast</span>
+                    <span className="font-mono text-zinc-200">{Math.round((aiPlan.colorGrade?.contrast ?? 1) * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.75}
+                    max={1.45}
+                    step={0.01}
+                    value={aiPlan.colorGrade?.contrast ?? 1}
+                    onChange={(e) =>
+                      setAiPlan({
+                        ...aiPlan,
+                        colorGrade: { ...aiPlan.colorGrade, contrast: Number(e.target.value) },
+                      })
+                    }
+                    className="w-full accent-white cursor-pointer"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <div className="flex justify-between">
+                    <span>Saturation</span>
+                    <span className="font-mono text-zinc-200">{Math.round((aiPlan.colorGrade?.saturation ?? 1) * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={1.6}
+                    step={0.01}
+                    value={aiPlan.colorGrade?.saturation ?? 1}
+                    onChange={(e) =>
+                      setAiPlan({
+                        ...aiPlan,
+                        colorGrade: { ...aiPlan.colorGrade, saturation: Number(e.target.value) },
+                      })
+                    }
+                    className="w-full accent-white cursor-pointer"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <div className="flex justify-between">
+                    <span>Brightness</span>
+                    <span className="font-mono text-zinc-200">{Math.round((aiPlan.colorGrade?.brightness ?? 1) * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.75}
+                    max={1.25}
+                    step={0.01}
+                    value={aiPlan.colorGrade?.brightness ?? 1}
+                    onChange={(e) =>
+                      setAiPlan({
+                        ...aiPlan,
+                        colorGrade: { ...aiPlan.colorGrade, brightness: Number(e.target.value) },
+                      })
+                    }
+                    className="w-full accent-white cursor-pointer"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <div className="flex justify-between">
+                    <span>Lens Vignette</span>
+                    <span className="font-mono text-zinc-200">{Math.round((aiPlan.colorGrade?.vignette ?? 0) * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={0.7}
+                    step={0.02}
+                    value={aiPlan.colorGrade?.vignette ?? 0}
+                    onChange={(e) =>
+                      setAiPlan({
+                        ...aiPlan,
+                        colorGrade: { ...aiPlan.colorGrade, vignette: Number(e.target.value) },
+                      })
+                    }
+                    className="w-full accent-white cursor-pointer"
+                  />
+                </label>
+              </div>
+            </div>
+
             {/* Spoken Subtitles (Seek, Sync Offset & Inline Timing Edit) */}
             {aiPlan.subtitles && aiPlan.subtitles.length > 0 && (
               <div className="rounded-2xl border border-white/10 bg-[#141519] p-4 space-y-3">
