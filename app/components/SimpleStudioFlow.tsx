@@ -2696,6 +2696,40 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        commitAiPlan({
+                          ...aiPlan,
+                          subtitlesEnabled: aiPlan.subtitlesEnabled === false ? true : false,
+                        })
+                      }
+                      title="Hide our captions if you already added subtitles in another app"
+                      className={`rounded-md border px-2 py-1 text-[10px] font-bold cursor-pointer transition-colors ${
+                        aiPlan.subtitlesEnabled !== false
+                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+                          : "border-white/10 bg-[#0b0b0d] text-zinc-400 hover:text-white"
+                      }`}
+                    >
+                      Captions: {aiPlan.subtitlesEnabled !== false ? "ON" : "OFF"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        commitAiPlan({
+                          ...aiPlan,
+                          enableMusic: aiPlan.enableMusic === false ? true : false,
+                        })
+                      }
+                      title="Toggle looping royalty-free ambient background music underneath your video"
+                      className={`rounded-md border px-2 py-1 text-[10px] font-bold cursor-pointer transition-colors ${
+                        aiPlan.enableMusic !== false
+                          ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-200"
+                          : "border-white/10 bg-[#0b0b0d] text-zinc-400 hover:text-white"
+                      }`}
+                    >
+                      Music: {aiPlan.enableMusic !== false ? "ON" : "OFF"}
+                    </button>
                     <div className="flex items-center rounded-md border border-white/10 bg-[#0b0b0d] p-0.5 mr-1">
                       <button
                         type="button"

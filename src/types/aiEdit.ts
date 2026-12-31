@@ -181,6 +181,8 @@ export interface AiEditPlan {
   attentionWords?: AttentionWordCue[];
   enableSfx?: boolean;
   sfxVolume?: number;
+  enableMusic?: boolean;
+  musicVolume?: number;
   styleSheetId?: string;
   customStyleNotes?: string;
   zoomCues?: ZoomCue[];

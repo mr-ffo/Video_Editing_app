@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, Sequence } from "remotion";
+import { AbsoluteFill, Audio, Sequence, staticFile } from "remotion";
 import { KeywordOverlay } from "../components/callouts/KeywordOverlay";
 import { BackgroundVideo } from "../components/video/BackgroundVideo";
 import { calculateRemovedSeconds } from "../components/video/cutOptimizer";
@@ -209,6 +209,15 @@ export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
           mediaPopups={aiEditPlan.mediaPopups}
           retentionHooks={aiEditPlan.retentionHooks}
         />
+
+        {/* Subtle Looping Ambient Background Music underneath speaker voice */}
+        {aiEditPlan.enableMusic !== false && (
+          <Audio
+            src={staticFile("sfx/bg-music.wav")}
+            volume={Math.min(0.35, aiEditPlan.musicVolume ?? 0.12)}
+            loop
+          />
+        )}
 
         {/* Intro Title Card (translucent scrim keeps video visible underneath) */}
         {aiEditPlan.intro.enabled && introFrom < totalDurationFrames && (
