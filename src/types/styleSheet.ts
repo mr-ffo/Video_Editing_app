@@ -2,6 +2,7 @@ import type { AttentionAccent, SubtitleStyle } from "./aiEdit";
 import type { AspectRatio } from "./scene";
 
 export type StyleSheetPresetId =
+  | "editorial-grid"
   | "keynote-blue"
   | "neon-lime"
   | "editorial-light"

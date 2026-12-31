@@ -545,6 +545,552 @@ const AnimatedGrowthChart: React.FC<{
   );
 };
 
+const EDITORIAL_PASTELS = [
+  { bg: "#e0f2fe", fg: "#2563eb" },
+  { bg: "#cffafe", fg: "#0891b2" },
+  { bg: "#ede9fe", fg: "#7c3aed" },
+  { bg: "#fef3c7", fg: "#d97706" },
+  { bg: "#dcfce7", fg: "#16a34a" },
+];
+
+/**
+ * Editorial Grid signature scene renderer (inspired by iamraj4u__20261231_1.mp4):
+ * - Off-white graph-paper canvas with clean top coral-dot eyebrow & segmented progress bar
+ * - Floating dark hero banner, macOS browser mockup, fanned-out tilted numbered cards
+ * - Hand-drawn animated coral marker underline & italic serif + giant coral numeral
+ * - Signature bottom dark rounded caption pill with coral highlight word
+ */
+const EditorialGridSceneCard: React.FC<{
+  scene: FacelessScene;
+  durationInFrames: number;
+  isPortrait: boolean;
+  sceneIndex: number;
+  totalScenes: number;
+}> = ({ scene, durationInFrames, isPortrait, sceneIndex, totalScenes }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const enter = spring({
+    frame,
+    fps,
+    config: { damping: 15, stiffness: 200, mass: 0.75 },
+  });
+  const exitFrames = Math.min(7, Math.floor(durationInFrames / 5));
+  const exit = interpolate(
+    frame,
+    [Math.max(0, durationInFrames - exitFrames), durationInFrames],
+    [1, 0],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
+  const opacity = Math.min(1, enter * 1.2) * exit;
+  const liftY = interpolate(enter, [0, 1], [32, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const underlineProg = interpolate(frame, [10, 26], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+  const coral = "#f05032";
+  const ink = "#14171c";
+  const captionText = scene.narration || scene.subtext || scene.headline;
+  const captionWords = captionText.split(/\s+/).filter(Boolean).slice(0, 10);
+  const activeWordIdx = Math.min(
+    captionWords.length - 1,
+    Math.floor((frame / Math.max(1, durationInFrames - 6)) * captionWords.length)
+  );
+
+  const items =
+    scene.items && scene.items.length > 0
+      ? scene.items.slice(0, 5)
+      : ["Step One", "Step Two", "Step Three"];
+
+  const segCount = Math.min(6, Math.max(3, totalScenes));
+  const activeSeg = Math.min(segCount - 1, Math.floor((sceneIndex / Math.max(1, totalScenes)) * segCount));
+
+  return (
+    <AbsoluteFill style={{ opacity }}>
+      {/* Top Minimal Editorial Header */}
+      <div
+        style={{
+          position: "absolute",
+          top: isPortrait ? 64 : 40,
+          left: isPortrait ? 48 : 64,
+          right: isPortrait ? 48 : 64,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          zIndex: 20,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: 999,
+              backgroundColor: coral,
+            }}
+          />
+          <span
+            style={{
+              fontFamily: "Inter, system-ui, sans-serif",
+              fontSize: isPortrait ? 20 : 16,
+              fontWeight: 700,
+              letterSpacing: "0.14em",
+              color: "#52525b",
+              textTransform: "uppercase",
+            }}
+          >
+            {scene.eyebrow || `SECTION 0${sceneIndex + 1}`}
+          </span>
+        </div>
+
+        {/* Segmented Step Progress Bar */}
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          {Array.from({ length: segCount }).map((_, idx) => (
+            <div
+              key={idx}
+              style={{
+                width: idx === activeSeg ? 32 : 18,
+                height: 6,
+                borderRadius: 999,
+                backgroundColor: idx === activeSeg ? coral : "#d4d4d8",
+              }}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Main Content Stage */}
+      <AbsoluteFill
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          paddingLeft: isPortrait ? 56 : 110,
+          paddingRight: isPortrait ? 56 : 110,
+          paddingBottom: isPortrait ? 190 : 120,
+          paddingTop: isPortrait ? 90 : 60,
+          transform: `translateY(${liftY}px)`,
+        }}
+      >
+        {scene.sceneType === "hook" || scene.sceneType === "cta" ? (
+          <div style={{ width: "100%", maxWidth: isPortrait ? 860 : 960, display: "flex", flexDirection: "column", alignItems: "center", gap: 36 }}>
+            {/* Stacked Dark Floating Hero Banner */}
+            <div style={{ position: "relative", width: "100%" }}>
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  transform: "translateY(18px) scale(0.97)",
+                  borderRadius: 28,
+                  backgroundColor: "rgba(20,23,28,0.12)",
+                }}
+              />
+              <div
+                style={{
+                  position: "relative",
+                  borderRadius: 28,
+                  backgroundColor: ink,
+                  padding: isPortrait ? "42px 44px" : "36px 48px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 28,
+                  boxShadow: "0 24px 60px rgba(15,23,42,0.22)",
+                }}
+              >
+                <div
+                  style={{
+                    width: isPortrait ? 92 : 76,
+                    height: isPortrait ? 92 : 76,
+                    borderRadius: 999,
+                    background: "radial-gradient(circle, rgba(240,80,50,0.28) 0%, #111827 72%)",
+                    border: "1.5px solid rgba(240,80,50,0.45)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                    fontSize: isPortrait ? 38 : 32,
+                    fontWeight: 900,
+                    color: "#ffffff",
+                  }}
+                >
+                  ▲
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, textAlign: "left" }}>
+                  <span
+                    style={{
+                      fontSize: isPortrait ? 18 : 15,
+                      fontWeight: 700,
+                      letterSpacing: "0.14em",
+                      color: coral,
+                      textTransform: "uppercase",
+                      fontFamily: "Inter, system-ui, sans-serif",
+                    }}
+                  >
+                    {scene.eyebrow || "FEATURED"}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: isPortrait ? 52 : 46,
+                      fontWeight: 900,
+                      lineHeight: 1.06,
+                      color: "#ffffff",
+                      letterSpacing: "-0.02em",
+                      fontFamily: "Montserrat, Inter, system-ui, sans-serif",
+                    }}
+                  >
+                    {scene.headline}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {scene.subtext && (
+              <div style={{ position: "relative", display: "inline-block", maxWidth: "90%", textAlign: "center" }}>
+                <span
+                  style={{
+                    fontSize: isPortrait ? 34 : 28,
+                    fontWeight: 700,
+                    color: ink,
+                    fontFamily: "Inter, system-ui, sans-serif",
+                  }}
+                >
+                  {scene.subtext}
+                </span>
+                <svg
+                  width="100%"
+                  height="16"
+                  viewBox="0 0 300 16"
+                  preserveAspectRatio="none"
+                  style={{ display: "block", marginTop: 4 }}
+                >
+                  <path
+                    d="M 4 11 Q 150 2 296 9"
+                    fill="none"
+                    stroke={coral}
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeDasharray="320"
+                    strokeDashoffset={320 * (1 - underlineProg)}
+                  />
+                </svg>
+              </div>
+            )}
+          </div>
+        ) : scene.sceneType === "code" || scene.sceneType === "flow" ? (
+          <div style={{ width: "100%", maxWidth: isPortrait ? 880 : 980, display: "flex", flexDirection: "column", alignItems: "center", gap: 36 }}>
+            {/* Minimal macOS Browser Mockup Card */}
+            <div
+              style={{
+                width: "100%",
+                borderRadius: 24,
+                backgroundColor: "#ffffff",
+                border: "1px solid rgba(20,23,28,0.08)",
+                boxShadow: "0 24px 64px rgba(15,23,42,0.1)",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: "16px 22px",
+                  borderBottom: "1px solid rgba(20,23,28,0.06)",
+                  backgroundColor: "#fafaf8",
+                }}
+              >
+                <div style={{ width: 13, height: 13, borderRadius: 999, backgroundColor: "#ef4444" }} />
+                <div style={{ width: 13, height: 13, borderRadius: 999, backgroundColor: "#f59e0b" }} />
+                <div style={{ width: 13, height: 13, borderRadius: 999, backgroundColor: "#22c55e" }} />
+                <div
+                  style={{
+                    flex: 1,
+                    marginLeft: 12,
+                    padding: "6px 16px",
+                    borderRadius: 999,
+                    backgroundColor: "#eeede6",
+                    fontSize: 16,
+                    fontWeight: 600,
+                    color: "#52525b",
+                    textAlign: "center",
+                    fontFamily: "Inter, system-ui, sans-serif",
+                  }}
+                >
+                  {(scene.eyebrow || "workspace.studio").toLowerCase().replace(/\s+/g, ".")}
+                </div>
+              </div>
+              <div style={{ padding: isPortrait ? "34px 36px" : "28px 36px", display: "flex", flexDirection: "column", gap: 18 }}>
+                {(scene.codeLines && scene.codeLines.length > 0 ? scene.codeLines : items).slice(0, 4).map((line, i) => {
+                  const barColors = ["#3b82f6", "#16a34a", "#52525b", "#f59e0b"];
+                  const barPct = interpolate(frame, [i * 5, i * 5 + 22], [12, 88 - i * 14], {
+                    extrapolateLeft: "clamp",
+                    extrapolateRight: "clamp",
+                  });
+                  return (
+                    <div key={i} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      <span
+                        style={{
+                          fontSize: isPortrait ? 24 : 20,
+                          fontWeight: 700,
+                          color: ink,
+                          fontFamily: "Inter, system-ui, sans-serif",
+                          textAlign: "left",
+                        }}
+                      >
+                        {line}
+                      </span>
+                      <div style={{ height: 10, borderRadius: 999, backgroundColor: "#f1f0eb", overflow: "hidden" }}>
+                        <div
+                          style={{
+                            height: "100%",
+                            width: `${barPct}%`,
+                            borderRadius: 999,
+                            backgroundColor: barColors[i % barColors.length],
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div style={{ position: "relative", textAlign: "center" }}>
+              <span
+                style={{
+                  fontSize: isPortrait ? 58 : 50,
+                  fontWeight: 900,
+                  lineHeight: 1.05,
+                  color: ink,
+                  textTransform: "uppercase",
+                  letterSpacing: "-0.025em",
+                  fontFamily: "Montserrat, Inter, system-ui, sans-serif",
+                }}
+              >
+                {scene.headline}
+              </span>
+            </div>
+          </div>
+        ) : scene.sceneType === "bullets" ? (
+          <div style={{ width: "100%", maxWidth: isPortrait ? 900 : 1080, display: "flex", flexDirection: "column", alignItems: "center", gap: 46 }}>
+            <div style={{ position: "relative", textAlign: "center" }}>
+              <span
+                style={{
+                  fontSize: isPortrait ? 60 : 52,
+                  fontWeight: 900,
+                  lineHeight: 1.05,
+                  color: ink,
+                  textTransform: "uppercase",
+                  letterSpacing: "-0.025em",
+                  fontFamily: "Montserrat, Inter, system-ui, sans-serif",
+                }}
+              >
+                {scene.headline}
+              </span>
+              <svg
+                width="260"
+                height="16"
+                viewBox="0 0 260 16"
+                style={{ display: "block", margin: "6px auto 0" }}
+              >
+                <path
+                  d="M 4 11 Q 130 2 256 10"
+                  fill="none"
+                  stroke={coral}
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray="280"
+                  strokeDashoffset={280 * (1 - underlineProg)}
+                />
+              </svg>
+            </div>
+
+            {/* Fanned-out tilted numbered feature cards */}
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                justifyContent: "center",
+                gap: isPortrait ? 18 : 22,
+                width: "100%",
+              }}
+            >
+              {items.map((label, idx) => {
+                const palette = EDITORIAL_PASTELS[idx % EDITORIAL_PASTELS.length];
+                const cardPop = spring({
+                  frame: Math.max(0, frame - idx * 4),
+                  fps,
+                  config: { damping: 14, stiffness: 200, mass: 0.7 },
+                });
+                const tilt = (idx - (items.length - 1) / 2) * 3.5;
+                const arcY = Math.abs(idx - (items.length - 1) / 2) * 14;
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      width: isPortrait ? 168 : 196,
+                      padding: isPortrait ? "22px 16px" : "24px 18px",
+                      borderRadius: 22,
+                      backgroundColor: "#ffffff",
+                      border: "1px solid rgba(20,23,28,0.06)",
+                      boxShadow: "0 16px 38px rgba(15,23,42,0.1)",
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      gap: 14,
+                      opacity: Math.min(1, cardPop * 1.2),
+                      transform: `translateY(${arcY + (1 - cardPop) * 38}px) rotate(${tilt}deg) scale(${0.86 + cardPop * 0.14})`,
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: 48,
+                        height: 48,
+                        borderRadius: 999,
+                        backgroundColor: palette.bg,
+                        color: palette.fg,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: 20,
+                        fontWeight: 800,
+                        fontFamily: "Inter, system-ui, sans-serif",
+                      }}
+                    >
+                      {String(idx + 1).padStart(2, "0")}
+                    </div>
+                    <span
+                      style={{
+                        fontSize: isPortrait ? 20 : 18,
+                        fontWeight: 800,
+                        color: ink,
+                        textAlign: "center",
+                        lineHeight: 1.2,
+                        fontFamily: "Inter, system-ui, sans-serif",
+                      }}
+                    >
+                      {label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          /* Editorial italic serif + giant coral numeral (frame 5 style) */
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, textAlign: "center" }}>
+            <span
+              style={{
+                fontSize: isPortrait ? 24 : 20,
+                fontWeight: 700,
+                letterSpacing: "0.14em",
+                color: "#71717a",
+                textTransform: "uppercase",
+                fontFamily: "Inter, system-ui, sans-serif",
+              }}
+            >
+              {scene.eyebrow || `POINT 0${sceneIndex + 1}`}
+            </span>
+            <span
+              style={{
+                fontSize: isPortrait ? 84 : 74,
+                fontStyle: "italic",
+                fontWeight: 400,
+                color: ink,
+                lineHeight: 1.0,
+                fontFamily: "Georgia, 'Times New Roman', serif",
+              }}
+            >
+              {scene.highlightWord || scene.headline.split(/\s+/)[0] || "feature"}
+            </span>
+            <span
+              style={{
+                fontSize: isPortrait ? 220 : 170,
+                fontWeight: 900,
+                color: coral,
+                lineHeight: 0.92,
+                letterSpacing: "-0.04em",
+                fontFamily: "Montserrat, Inter, system-ui, sans-serif",
+              }}
+            >
+              {scene.metricValue || String(sceneIndex + 1)}
+            </span>
+            <div
+              style={{
+                marginTop: 18,
+                padding: isPortrait ? "16px 32px" : "14px 28px",
+                borderRadius: 999,
+                backgroundColor: "#ffffff",
+                border: "1px solid rgba(20,23,28,0.08)",
+                boxShadow: "0 14px 34px rgba(15,23,42,0.08)",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: isPortrait ? 28 : 24,
+                  fontWeight: 800,
+                  color: ink,
+                  fontFamily: "Inter, system-ui, sans-serif",
+                }}
+              >
+                {scene.metricLabel || scene.headline}
+              </span>
+            </div>
+          </div>
+        )}
+      </AbsoluteFill>
+
+      {/* Signature Bottom Dark Pill Caption Bar with Coral Active Word */}
+      {captionWords.length > 0 && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: isPortrait ? 76 : 44,
+            left: isPortrait ? 52 : 120,
+            right: isPortrait ? 52 : 120,
+            display: "flex",
+            justifyContent: "center",
+            zIndex: 25,
+          }}
+        >
+          <div
+            style={{
+              maxWidth: "96%",
+              borderRadius: 20,
+              backgroundColor: "#1f242c",
+              padding: isPortrait ? "20px 30px" : "14px 28px",
+              boxShadow: "0 18px 40px rgba(0,0,0,0.22)",
+              textAlign: "center",
+              lineHeight: 1.28,
+            }}
+          >
+            {captionWords.map((word, wIdx) => (
+              <span
+                key={wIdx}
+                style={{
+                  fontSize: isPortrait ? 38 : 30,
+                  fontWeight: 800,
+                  color: wIdx === activeWordIdx ? coral : "#f8fafc",
+                  fontFamily: "Inter, system-ui, sans-serif",
+                  marginRight: wIdx === captionWords.length - 1 ? 0 : 10,
+                  display: "inline-block",
+                }}
+              >
+                {word}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </AbsoluteFill>
+  );
+};
+
 const SCENE_SECONDARY_ACCENTS = [
   "#8b5cf6", // violet
   "#06b6d4", // cyan
@@ -1114,23 +1660,30 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
     cursor += dur;
   }
 
+  const isEditorialGrid = styleSheet.id === "editorial-grid";
   const driftX = Math.sin(frame / 55) * 40;
   const driftY = Math.cos(frame / 70) * 30;
   const progressPct = Math.min(100, (frame / Math.max(1, durationInFrames)) * 100);
 
   return (
-    <AbsoluteFill style={{ backgroundColor: bg, overflow: "hidden" }}>
-      {/* Live scrolling architectural grid background */}
+    <AbsoluteFill style={{ backgroundColor: isEditorialGrid ? "#faf9f5" : bg, overflow: "hidden" }}>
+      {/* Clean Editorial Graph Paper OR Live Scrolling Architectural Grid */}
       <AbsoluteFill
         style={{
-          backgroundImage: isLightBg
-            ? "linear-gradient(rgba(15,23,42,0.065) 1px, transparent 1px), linear-gradient(90deg, rgba(15,23,42,0.065) 1px, transparent 1px)"
-            : "linear-gradient(rgba(255,255,255,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px)",
-          backgroundSize: "54px 54px",
-          backgroundPosition: `${(frame * 0.4) % 54}px ${(frame * 0.65) % 54}px`,
+          backgroundImage: isEditorialGrid
+            ? "linear-gradient(rgba(20,23,28,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(20,23,28,0.045) 1px, transparent 1px)"
+            : isLightBg
+              ? "linear-gradient(rgba(15,23,42,0.065) 1px, transparent 1px), linear-gradient(90deg, rgba(15,23,42,0.065) 1px, transparent 1px)"
+              : "linear-gradient(rgba(255,255,255,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px)",
+          backgroundSize: isEditorialGrid ? "42px 42px" : "54px 54px",
+          backgroundPosition: isEditorialGrid
+            ? "0px 0px"
+            : `${(frame * 0.4) % 54}px ${(frame * 0.65) % 54}px`,
         }}
       />
 
+      {!isEditorialGrid && (
+      <>
       {/* Subtle rotating orbital geometry rings for continuous motion depth */}
       <div
         style={{
@@ -1342,6 +1895,9 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
         </>
       )}
 
+      </>
+      )}
+
       {/* Looping Ambient Tech Background Music */}
       {resolvedPlan.enableMusic !== false && (
         <Audio
@@ -1359,14 +1915,24 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
           durationInFrames={dur}
           name={`FacelessScene-${idx + 1}`}
         >
-          <MotionSceneCard
-            scene={scene}
-            styleSheet={styleSheet}
-            durationInFrames={dur}
-            isPortrait={isPortrait}
-            showAvatar={showAvatar}
-            sceneIndex={idx}
-          />
+          {isEditorialGrid ? (
+            <EditorialGridSceneCard
+              scene={scene}
+              durationInFrames={dur}
+              isPortrait={isPortrait}
+              sceneIndex={idx}
+              totalScenes={sceneTimings.length}
+            />
+          ) : (
+            <MotionSceneCard
+              scene={scene}
+              styleSheet={styleSheet}
+              durationInFrames={dur}
+              isPortrait={isPortrait}
+              showAvatar={showAvatar}
+              sceneIndex={idx}
+            />
+          )}
           {scene.voiceoverSrc && (
             <Audio
               src={
@@ -1395,29 +1961,31 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
         />
       )}
 
-      {/* Top Retention Progress Bar */}
-      <div
-        style={{
-          position: "absolute",
-          top: isPortrait ? 48 : 26,
-          left: isPortrait ? 44 : 48,
-          right: isPortrait ? 44 : 48,
-          height: 6,
-          borderRadius: 999,
-          backgroundColor: "rgba(255,255,255,0.12)",
-          overflow: "hidden",
-          zIndex: 30,
-        }}
-      >
+      {/* Top Retention Progress Bar (hidden in Editorial Grid which uses segmented indicator) */}
+      {!isEditorialGrid && (
         <div
           style={{
-            height: "100%",
-            width: `${progressPct}%`,
-            backgroundColor: accent,
-            boxShadow: `0 0 16px ${accent}`,
+            position: "absolute",
+            top: isPortrait ? 48 : 26,
+            left: isPortrait ? 44 : 48,
+            right: isPortrait ? 44 : 48,
+            height: 6,
+            borderRadius: 999,
+            backgroundColor: "rgba(255,255,255,0.12)",
+            overflow: "hidden",
+            zIndex: 30,
           }}
-        />
-      </div>
+        >
+          <div
+            style={{
+              height: "100%",
+              width: `${progressPct}%`,
+              backgroundColor: accent,
+              boxShadow: `0 0 16px ${accent}`,
+            }}
+          />
+        </div>
+      )}
 
       {/* Subtle Brand Footer */}
       <div
