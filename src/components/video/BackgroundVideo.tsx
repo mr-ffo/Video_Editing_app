@@ -15,6 +15,8 @@ export interface BackgroundVideoProps {
   brandTintOpacity?: number;
   /** Render a subtle SVG film grain/noise texture overlay. Default: true */
   grain?: boolean;
+  /** Optional CSS filter applied directly to the video element (avoids black compositing layer) */
+  videoFilter?: string;
 }
 
 /**
@@ -32,6 +34,7 @@ export const BackgroundVideo: React.FC<BackgroundVideoProps> = ({
   vignette = true,
   brandTintOpacity = 0.04,
   grain = false,
+  videoFilter,
 }) => {
   const trimmedSrc = src ? src.trim() : "";
   if (!trimmedSrc) {
@@ -68,6 +71,7 @@ export const BackgroundVideo: React.FC<BackgroundVideoProps> = ({
           width: "100%",
           height: "100%",
           objectFit,
+          filter: videoFilter,
         }}
       />
 

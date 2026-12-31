@@ -29,6 +29,8 @@ export interface SmartVideoProps {
   brandTintOpacity?: number;
   /** Subtle procedural SVG film grain. Default: true */
   grain?: boolean;
+  /** Optional CSS filter applied directly to the video element (avoids black compositing layer) */
+  videoFilter?: string;
   style?: React.CSSProperties;
 }
 
@@ -55,6 +57,7 @@ export const SmartVideo: React.FC<SmartVideoProps> = ({
   vignette = true,
   brandTintOpacity = 0.04,
   grain = false,
+  videoFilter,
   style,
 }) => {
   const { fps, durationInFrames: configDuration } = useVideoConfig();
@@ -118,6 +121,7 @@ export const SmartVideo: React.FC<SmartVideoProps> = ({
             width: "100%",
             height: "100%",
             objectFit: "cover",
+            filter: videoFilter,
           }}
         />
       ) : (
@@ -149,6 +153,7 @@ export const SmartVideo: React.FC<SmartVideoProps> = ({
                     width: "100%",
                     height: "100%",
                     objectFit: "cover",
+                    filter: videoFilter,
                   }}
                 />
               </div>

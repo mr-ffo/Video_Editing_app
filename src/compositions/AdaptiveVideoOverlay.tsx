@@ -135,23 +135,6 @@ export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
       : 0;
     const sourceTotalFrames = totalDurationFrames + cutFramesSum;
 
-    const baseVideoElement = shouldTrim ? (
-      <SmartVideo
-        src={videoSrc}
-        totalDurationInFrames={sourceTotalFrames}
-        cuts={activeCuts}
-        playbackRate={resolvedPlaybackRate}
-        punchInOnCuts={true}
-      />
-    ) : (
-      <BackgroundVideo
-        src={videoSrc}
-        durationInFrames={totalDurationFrames}
-        playbackRate={resolvedPlaybackRate}
-        objectFit="cover"
-      />
-    );
-
     const grade = aiEditPlan.colorGrade;
     const contrast = grade?.contrast ?? 1;
     const saturation = grade?.saturation ?? 1;
@@ -167,11 +150,30 @@ export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
       ? `brightness(${brightness}) contrast(${contrast}) saturate(${saturation})${warmth > 0.005 ? ` sepia(${warmth})` : ""}`
       : undefined;
 
+    const baseVideoElement = shouldTrim ? (
+      <SmartVideo
+        src={videoSrc}
+        totalDurationInFrames={sourceTotalFrames}
+        cuts={activeCuts}
+        playbackRate={resolvedPlaybackRate}
+        punchInOnCuts={true}
+        vignette={false}
+        videoFilter={videoFilter}
+      />
+    ) : (
+      <BackgroundVideo
+        src={videoSrc}
+        durationInFrames={totalDurationFrames}
+        playbackRate={resolvedPlaybackRate}
+        objectFit="cover"
+        vignette={false}
+        videoFilter={videoFilter}
+      />
+    );
+
     const zoomedVideoElement = (
       <SmartZoomLayer zoomCues={aiEditPlan.zoomCues}>
-        <AbsoluteFill style={{ filter: videoFilter }}>
-          {baseVideoElement}
-        </AbsoluteFill>
+        {baseVideoElement}
       </SmartZoomLayer>
     );
 
@@ -190,19 +192,18 @@ export const AdaptiveVideoOverlay: React.FC<AdaptiveVideoOverlayProps> = ({
         {vignette > 0.01 && (
           <AbsoluteFill
             style={{
-              background: `radial-gradient(ellipse at center, transparent 48%, rgba(0,0,0,${Math.min(0.75, vignette)}) 100%)`,
+              background: `radial-gradient(ellipse at center, transparent 52%, rgba(0,0,0,${Math.min(0.65, vignette)}) 100%)`,
               pointerEvents: "none",
             }}
           />
         )}
 
-        {/* Optional Teal & Orange cinematic shadow/highlight split tint */}
+        {/* Optional Teal & Orange subtle split tint (no blendMode for Android compatibility) */}
         {grade?.preset === "teal-orange" && (
           <AbsoluteFill
             style={{
               background:
-                "linear-gradient(135deg, rgba(6,182,212,0.12) 0%, transparent 48%, rgba(249,115,22,0.14) 100%)",
-              mixBlendMode: "soft-light",
+                "linear-gradient(135deg, rgba(6,182,212,0.08) 0%, transparent 48%, rgba(249,115,22,0.1) 100%)",
               pointerEvents: "none",
             }}
           />
