@@ -219,6 +219,7 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
   const [smartSyncStatus, setSmartSyncStatus] = useState<string | null>(null);
   const [isAutoGrading, setIsAutoGrading] = useState<boolean>(false);
   const [autoGradeNote, setAutoGradeNote] = useState<string | null>(null);
+  const [isSubtitlesCollapsed, setIsSubtitlesCollapsed] = useState<boolean>(false);
   const lastAutoGradedUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -2921,13 +2922,20 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
             {aiPlan.subtitles && aiPlan.subtitles.length > 0 && (
               <div className="rounded-2xl border border-white/10 bg-[#141519] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
-                      Final Subtitles
-                    </h3>
-                    <span className="text-[10px] text-zinc-500">
-                      Subtitles running ahead? Shift them later or adjust start/end per line.
-                    </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsSubtitlesCollapsed((v) => !v)}
+                      className="flex items-center gap-1.5 text-left cursor-pointer group"
+                      title={isSubtitlesCollapsed ? "Show subtitle editor" : "Hide subtitle editor"}
+                    >
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-300 group-hover:text-white">
+                        Final Subtitles ({aiPlan.subtitles.length})
+                      </h3>
+                      <span className="rounded-md border border-white/10 bg-[#0b0b0d] px-1.5 py-0.5 text-[10px] font-semibold text-zinc-300 group-hover:bg-white/10">
+                        {isSubtitlesCollapsed ? "Show ▾" : "Hide ▴"}
+                      </span>
+                    </button>
                   </div>
                   <div className="flex flex-wrap items-center gap-1">
                     <button
@@ -3113,6 +3121,8 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                     </button>
                   </div>
                 </div>
+                {!isSubtitlesCollapsed && (
+                  <>
                 {smartSyncStatus && (
                   <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-medium text-emerald-200">
                     {smartSyncStatus}
@@ -3331,6 +3341,8 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                     );
                   })}
                 </div>
+                  </>
+                )}
               </div>
             )}
 
