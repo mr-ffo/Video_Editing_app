@@ -185,6 +185,44 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
   const [exportError, setExportError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const playerRef = useRef<PlayerRef>(null);
+  const [isPreviewingVoice, setIsPreviewingVoice] = useState<boolean>(false);
+
+  React.useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const handleToggleVoicePreview = () => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (isPreviewingVoice) {
+      window.speechSynthesis.cancel();
+      setIsPreviewingVoice(false);
+      return;
+    }
+    const script = (plan?.scenes || [])
+      .map((s) => (s.narration || s.headline || "").trim())
+      .filter(Boolean)
+      .map((t) => (/[.!?]$/.test(t) ? t : `${t}.`))
+      .join(" ");
+    if (!script) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(script);
+    utter.rate = 1.0;
+    utter.pitch = 1.0;
+    utter.onend = () => setIsPreviewingVoice(false);
+    utter.onerror = () => setIsPreviewingVoice(false);
+    setIsPreviewingVoice(true);
+    try {
+      playerRef.current?.seekTo(0);
+      playerRef.current?.play();
+    } catch {
+      // ignore if player isn't ready
+    }
+    window.speechSynthesis.speak(utter);
+  };
 
   const selectedStyle = useMemo(() => getStyleSheetById(styleSheetId), [styleSheetId]);
 
@@ -730,6 +768,20 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                 }}
               />
             </div>
+
+            {/* Live Browser Voiceover Preview (instant, $0) */}
+            <button
+              type="button"
+              onClick={handleToggleVoicePreview}
+              className={`w-full rounded-lg border px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                isPreviewingVoice
+                  ? "border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+                  : "border-white/10 bg-[#0b0b0d] text-zinc-200 hover:bg-white/10"
+              }`}
+              title="Hear your script spoken live alongside the preview (final MP4 uses higher-quality neural edge-tts)"
+            >
+              {isPreviewingVoice ? "Stop Voice Preview" : "Preview Voice (Live)"}
+            </button>
 
             {/* Export Actions */}
             <div className="space-y-2.5">

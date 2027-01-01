@@ -10,6 +10,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { FacelessAvatarPresenter } from "../components/video/FacelessAvatarPresenter";
+import { AnimatedIconBadge, pickIconForSceneText } from "../components/video/AnimatedIconBadge";
 import { KineticWordStack, ScrambleText } from "../components/templates";
 import { DEFAULT_STYLE_SHEET } from "../data/styleSheetPresets";
 import type { FacelessScene, FacelessVideoPlan, VideoStyleSheet } from "../types/styleSheet";
@@ -718,7 +719,11 @@ const EditorialGridSceneCard: React.FC<{
                     color: "#ffffff",
                   }}
                 >
-                  ▲
+                  <AnimatedIconBadge
+                    name={pickIconForSceneText(`${scene.eyebrow || ""} ${scene.headline} ${scene.subtext || ""}`)}
+                    size={isPortrait ? 44 : 38}
+                    color="#ffffff"
+                  />
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 6, textAlign: "left" }}>
                   <span
