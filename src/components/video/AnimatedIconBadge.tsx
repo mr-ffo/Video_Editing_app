@@ -13,20 +13,28 @@ export type AnimatedIconName =
   | "clock"
   | "globe"
   | "lock"
-  | "layers";
+  | "layers"
+  | "sparkles"
+  | "flame"
+  | "dollar"
+  | "play";
 
 const ICON_KEYWORDS: Array<{ name: AnimatedIconName; words: string[] }> = [
-  { name: "rocket", words: ["launch", "ship", "fast", "growth", "scale", "boost", "skyrocket", "start"] },
-  { name: "shield", words: ["security", "secure", "protect", "safe", "guard", "firewall", "ddos", "defense"] },
-  { name: "lock", words: ["encrypt", "password", "auth", "token", "secret", "private", "key", "decrypt"] },
-  { name: "chart", words: ["growth", "revenue", "money", "cost", "metric", "stat", "profit", "rate", "analytics", "retention"] },
-  { name: "code", words: ["code", "api", "script", "build", "dev", "deploy", "bug", "python", "react", "terminal", "cli"] },
-  { name: "brain", words: ["ai", "agent", "model", "llm", "smart", "prompt", "gemini", "claude", "learn", "think"] },
-  { name: "target", words: ["goal", "focus", "hook", "viral", "audience", "win", "strategy", "result", "fix"] },
-  { name: "clock", words: ["time", "second", "minute", "hour", "speed", "instant", "delay", "fast", "quick", "save"] },
-  { name: "globe", words: ["cloud", "global", "web", "cdn", "edge", "world", "internet", "online", "aws"] },
-  { name: "layers", words: ["stack", "system", "pipeline", "flow", "architecture", "database", "cache", "step", "layer"] },
-  { name: "check", words: ["done", "ready", "free", "simple", "easy", "pro", "best", "works", "approved"] },
+  { name: "flame", words: ["viral", "hot", "trend", "fire", "explod", "urgent", "crazy", "secret", "warning", "stop"] },
+  { name: "dollar", words: ["money", "cost", "price", "free", "profit", "pay", "revenue", "dollar", "budget", "cheap", "million", "earn"] },
+  { name: "play", words: ["video", "edit", "watch", "stream", "media", "audio", "voice", "music", "caption", "youtube", "tiktok", "reel", "clip"] },
+  { name: "sparkles", words: ["magic", "create", "design", "style", "animated", "animation", "graphic", "visual", "clean", "stunning", "modern"] },
+  { name: "rocket", words: ["launch", "ship", "fast", "growth", "scale", "boost", "skyrocket", "start", "grow"] },
+  { name: "shield", words: ["security", "secure", "protect", "safe", "guard", "firewall", "ddos", "defense", "attack", "hack"] },
+  { name: "lock", words: ["encrypt", "password", "auth", "token", "private", "key", "decrypt", "login", "access"] },
+  { name: "chart", words: ["metric", "stat", "rate", "analytics", "retention", "data", "percent", "score", "number", "chart", "dashboard"] },
+  { name: "code", words: ["code", "api", "script", "build", "dev", "deploy", "bug", "python", "react", "terminal", "cli", "github", "docker"] },
+  { name: "brain", words: ["ai", "agent", "model", "llm", "smart", "prompt", "gemini", "claude", "learn", "think", "neural", "automate", "workflow"] },
+  { name: "target", words: ["goal", "focus", "hook", "audience", "win", "strategy", "result", "fix", "tip", "step"] },
+  { name: "clock", words: ["time", "second", "minute", "hour", "speed", "instant", "delay", "quick", "save", "wait"] },
+  { name: "globe", words: ["cloud", "global", "web", "cdn", "edge", "world", "internet", "online", "aws", "server", "deploy"] },
+  { name: "layers", words: ["stack", "system", "pipeline", "flow", "architecture", "database", "cache", "layer", "sync", "connect"] },
+  { name: "check", words: ["done", "ready", "simple", "easy", "pro", "best", "works", "approved", "success", "complete"] },
 ];
 
 export function pickIconForSceneText(text: string): AnimatedIconName {
@@ -44,6 +52,7 @@ interface AnimatedIconBadgeProps {
   size?: number;
   color?: string;
   strokeWidth?: number;
+  localFrame?: number;
 }
 
 /**
@@ -55,8 +64,10 @@ export const AnimatedIconBadge: React.FC<AnimatedIconBadgeProps> = ({
   size = 38,
   color = "#ffffff",
   strokeWidth = 2.4,
+  localFrame,
 }) => {
-  const frame = useCurrentFrame();
+  const currentFrame = useCurrentFrame();
+  const frame = localFrame !== undefined ? Math.max(0, localFrame) : currentFrame;
   const { fps } = useVideoConfig();
 
   const pop = spring({
@@ -156,6 +167,28 @@ export const AnimatedIconBadge: React.FC<AnimatedIconBadgeProps> = ({
           <path d="m12 2 9 5-9 5-9-5 9-5z" {...common} />
           <path d="m3 12 9 5 9-5" {...common} />
           <path d="m3 17 9 5 9-5" {...common} />
+        </>
+      )}
+      {name === "sparkles" && (
+        <>
+          <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" {...common} />
+          <path d="M19 3v4" {...common} />
+          <path d="M21 5h-4" {...common} />
+        </>
+      )}
+      {name === "flame" && (
+        <path d="M12 2c.5 3.5-1.5 5.5-2.5 7C8 11.2 7 12.8 7 15a5 5 0 0 0 10 0c0-2.8-1.8-5.1-3-6.5-.5 1.8-1.6 2.8-2.5 3.1.2-2.8-.6-6.2.5-9.6z" {...common} />
+      )}
+      {name === "dollar" && (
+        <>
+          <line x1="12" y1="2" x2="12" y2="22" {...common} />
+          <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" {...common} />
+        </>
+      )}
+      {name === "play" && (
+        <>
+          <circle cx="12" cy="12" r="9" {...common} />
+          <polygon points="10 8 16 12 10 16 10 8" {...common} />
         </>
       )}
     </svg>

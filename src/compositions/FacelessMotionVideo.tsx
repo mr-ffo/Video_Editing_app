@@ -11,6 +11,7 @@ import {
 } from "remotion";
 import { FacelessAvatarPresenter } from "../components/video/FacelessAvatarPresenter";
 import { AnimatedIconBadge, pickIconForSceneText } from "../components/video/AnimatedIconBadge";
+import { FacelessCaptionOverlay } from "../components/video/FacelessCaptionOverlay";
 import { KineticWordStack, ScrambleText } from "../components/templates";
 import { DEFAULT_STYLE_SHEET } from "../data/styleSheetPresets";
 import type { FacelessScene, FacelessVideoPlan, VideoStyleSheet } from "../types/styleSheet";
@@ -567,7 +568,17 @@ const EditorialGridSceneCard: React.FC<{
   isPortrait: boolean;
   sceneIndex: number;
   totalScenes: number;
-}> = ({ scene, durationInFrames, isPortrait, sceneIndex, totalScenes }) => {
+  showCaptions: boolean;
+  showSentenceVisuals: boolean;
+}> = ({
+  scene,
+  durationInFrames,
+  isPortrait,
+  sceneIndex,
+  totalScenes,
+  showCaptions,
+  showSentenceVisuals,
+}) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -596,11 +607,6 @@ const EditorialGridSceneCard: React.FC<{
   const coral = "#f05032";
   const ink = "#14171c";
   const captionText = scene.narration || scene.subtext || scene.headline;
-  const captionWords = captionText.split(/\s+/).filter(Boolean).slice(0, 10);
-  const activeWordIdx = Math.min(
-    captionWords.length - 1,
-    Math.floor((frame / Math.max(1, durationInFrames - 6)) * captionWords.length)
-  );
 
   const items =
     scene.items && scene.items.length > 0
@@ -1050,48 +1056,18 @@ const EditorialGridSceneCard: React.FC<{
         )}
       </AbsoluteFill>
 
-      {/* Signature Bottom Dark Pill Caption Bar with Coral Active Word */}
-      {captionWords.length > 0 && (
-        <div
-          style={{
-            position: "absolute",
-            bottom: isPortrait ? 76 : 44,
-            left: isPortrait ? 52 : 120,
-            right: isPortrait ? 52 : 120,
-            display: "flex",
-            justifyContent: "center",
-            zIndex: 25,
-          }}
-        >
-          <div
-            style={{
-              maxWidth: "96%",
-              borderRadius: 20,
-              backgroundColor: "#1f242c",
-              padding: isPortrait ? "20px 30px" : "14px 28px",
-              boxShadow: "0 18px 40px rgba(0,0,0,0.22)",
-              textAlign: "center",
-              lineHeight: 1.28,
-            }}
-          >
-            {captionWords.map((word, wIdx) => (
-              <span
-                key={wIdx}
-                style={{
-                  fontSize: isPortrait ? 38 : 30,
-                  fontWeight: 800,
-                  color: wIdx === activeWordIdx ? coral : "#f8fafc",
-                  fontFamily: "Inter, system-ui, sans-serif",
-                  marginRight: wIdx === captionWords.length - 1 ? 0 : 10,
-                  display: "inline-block",
-                }}
-              >
-                {word}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Engaging Full-Sentence Caption Bar + Auto-Matched Animated SVG / Icon Pop-ups */}
+      <FacelessCaptionOverlay
+        text={captionText}
+        durationInFrames={durationInFrames}
+        isPortrait={isPortrait}
+        accentHex={coral}
+        isLightBg={true}
+        isEditorialGrid={true}
+        showCaptions={showCaptions}
+        showSentenceVisuals={showSentenceVisuals}
+        existingSceneImageSrc={scene.imageSrc}
+      />
     </AbsoluteFill>
   );
 };
@@ -1112,7 +1088,18 @@ const MotionSceneCard: React.FC<{
   isPortrait: boolean;
   showAvatar: boolean;
   sceneIndex: number;
-}> = ({ scene, styleSheet, durationInFrames, isPortrait, showAvatar, sceneIndex }) => {
+  showCaptions: boolean;
+  showSentenceVisuals: boolean;
+}> = ({
+  scene,
+  styleSheet,
+  durationInFrames,
+  isPortrait,
+  showAvatar,
+  sceneIndex,
+  showCaptions,
+  showSentenceVisuals,
+}) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -1211,6 +1198,16 @@ const MotionSceneCard: React.FC<{
           textColor={isLightBg ? "#0f172a" : "#f8fafc"}
           words={words.length > 0 ? words : ["BUILD", "NOW"]}
         />
+        <FacelessCaptionOverlay
+          text={scene.narration || scene.subtext || scene.headline}
+          durationInFrames={durationInFrames}
+          isPortrait={isPortrait}
+          accentHex={accent}
+          isLightBg={isLightBg}
+          showCaptions={showCaptions}
+          showSentenceVisuals={showSentenceVisuals}
+          existingSceneImageSrc={scene.imageSrc}
+        />
       </AbsoluteFill>
     );
   }
@@ -1226,6 +1223,16 @@ const MotionSceneCard: React.FC<{
           labelColor={isLightBg ? "#334155" : "#94a3b8"}
           scrambleDuration={Math.min(55, Math.max(24, Math.round(durationInFrames * 0.55)))}
           charset="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%&*"
+        />
+        <FacelessCaptionOverlay
+          text={scene.narration || scene.subtext || scene.headline}
+          durationInFrames={durationInFrames}
+          isPortrait={isPortrait}
+          accentHex={accent}
+          isLightBg={isLightBg}
+          showCaptions={showCaptions}
+          showSentenceVisuals={showSentenceVisuals}
+          existingSceneImageSrc={scene.imageSrc}
         />
       </AbsoluteFill>
     );
@@ -1632,6 +1639,18 @@ const MotionSceneCard: React.FC<{
         </div>
       )}
       </AbsoluteFill>
+
+      {/* Engaging Word-by-Word Caption Bar + Per-Sentence Animated SVG / Icon Pop-ups */}
+      <FacelessCaptionOverlay
+        text={scene.narration || scene.subtext || scene.headline}
+        durationInFrames={durationInFrames}
+        isPortrait={isPortrait}
+        accentHex={accent}
+        isLightBg={isLightBg}
+        showCaptions={showCaptions}
+        showSentenceVisuals={showSentenceVisuals}
+        existingSceneImageSrc={scene.imageSrc}
+      />
     </AbsoluteFill>
   );
 };
@@ -1653,6 +1672,8 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
   const bg = styleSheet.backgroundHex || "#05060a";
   const isLightBg = isLightColor(bg);
   const showAvatar = Boolean(resolvedPlan.showAvatar);
+  const showCaptions = resolvedPlan.enableCaptions !== false;
+  const showSentenceVisuals = resolvedPlan.enableSentenceVisuals !== false;
 
   const sceneTimings: Array<{ scene: FacelessScene; from: number; dur: number }> = [];
   let cursor = 0;
@@ -1940,6 +1961,8 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
               isPortrait={isPortrait}
               sceneIndex={idx}
               totalScenes={sceneTimings.length}
+              showCaptions={showCaptions}
+              showSentenceVisuals={showSentenceVisuals}
             />
           ) : (
             <MotionSceneCard
@@ -1949,6 +1972,8 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
               isPortrait={isPortrait}
               showAvatar={showAvatar}
               sceneIndex={idx}
+              showCaptions={showCaptions}
+              showSentenceVisuals={showSentenceVisuals}
             />
           )}
           {!resolvedPlan.fullVoiceoverSrc && scene.voiceoverSrc && (

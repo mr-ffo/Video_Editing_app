@@ -69,6 +69,10 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
   const [enableVoiceover, setEnableVoiceover] = useState<boolean>(initialPlan?.enableVoiceover !== false);
   const [voiceName, setVoiceName] = useState<string>(initialPlan?.voiceName || "en-US-AndrewNeural");
   const [showAvatar, setShowAvatar] = useState<boolean>(initialPlan?.showAvatar ?? true);
+  const [enableCaptions, setEnableCaptions] = useState<boolean>(initialPlan?.enableCaptions !== false);
+  const [enableSentenceVisuals, setEnableSentenceVisuals] = useState<boolean>(
+    initialPlan?.enableSentenceVisuals !== false
+  );
   const [strictScript, setStrictScript] = useState<boolean>(true);
   const [approvedSceneIds, setApprovedSceneIds] = useState<string[]>([]);
 
@@ -171,6 +175,8 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
     setEnableVoiceover(initialPlan.enableVoiceover !== false);
     if (initialPlan.voiceName) setVoiceName(initialPlan.voiceName);
     setShowAvatar(Boolean(initialPlan.showAvatar));
+    setEnableCaptions(initialPlan.enableCaptions !== false);
+    setEnableSentenceVisuals(initialPlan.enableSentenceVisuals !== false);
     setModelUsed("Cloud Loaded");
     setExportState("idle");
     setExportDownloadUrl(null);
@@ -263,7 +269,11 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
       });
       const data = await parseSafeJson(res);
       if (!res.ok) throw new Error(data.error || "Failed to generate motion video.");
-      setPlan(data.plan as FacelessVideoPlan);
+      setPlan({
+        ...(data.plan as FacelessVideoPlan),
+        enableCaptions,
+        enableSentenceVisuals,
+      });
       setHistoryPast([]);
       setHistoryFuture([]);
       setModelUsed(data.modelUsed || "Gemini AI");
@@ -713,6 +723,32 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                   className="accent-lime-400"
                 />
                 <span>🧑 2D Presenter Avatar</span>
+              </label>
+              <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enableCaptions}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setEnableCaptions(next);
+                    if (plan) setPlan({ ...plan, enableCaptions: next });
+                  }}
+                  className="accent-amber-400"
+                />
+                <span>💬 Engaging Captions (word-by-word)</span>
+              </label>
+              <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enableSentenceVisuals}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setEnableSentenceVisuals(next);
+                    if (plan) setPlan({ ...plan, enableSentenceVisuals: next });
+                  }}
+                  className="accent-violet-400"
+                />
+                <span>✨ Auto Visuals per Sentence (SVG + Icons)</span>
               </label>
             </div>
 
