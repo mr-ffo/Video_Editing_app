@@ -84,6 +84,7 @@ export interface FacelessVideoPlan {
   enableVoiceover?: boolean;
   voiceName?: string;
   enableCaptions?: boolean;
+  captionMode?: "sentence" | "punchy";
   enableSentenceVisuals?: boolean;
   /** Single unbroken continuous narration track generated at render time */
   fullVoiceoverSrc?: string;

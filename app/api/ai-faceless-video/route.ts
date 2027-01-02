@@ -321,12 +321,14 @@ ${strictRules}
 
 ${styleGuideText}
 
-RULES:
+RULES (TASTE-SKILL + IMPECCABLE ART DIRECTION):
 1. Return STRICT JSON only (no markdown fences, no commentary).
-2. Mix scene types for high-energy visual variety: "hook", "kinetic" (stacked beat-drop words — great for punchy statements!), "scramble" (cyber decrypt reveal — great for secrets/tech terms!), "stat", "gauge", "chart", "bullets", "flow", "code", "quote", "cta". NEVER use the same "sceneType" twice in a row (motionmaxxing anti-slop pacing). Include at least one "kinetic" or "scramble" scene for energy.
-3. Pick 1 strong "highlightWord" that appears verbatim inside "headline".
-4. Write a vivid photorealistic "visualPrompt" for EACH scene describing a dark, modern, cinematic photo/illustration matching that exact scene (no text inside the image).
-5. Assign fitting "sfx": "impact" (hook/cta/kinetic), "whoosh" (stat/flow/gauge/chart/scramble), or "pop" (bullets/code).
+2. Mix scene types for high-energy visual variety: "hook", "kinetic" (stacked beat-drop words — great for punchy statements!), "scramble" (cyber decrypt reveal — great for secrets/tech terms!), "stat", "gauge", "chart", "bullets", "flow", "code", "quote", "cta". NEVER use the same "sceneType" twice in a row (anti-slop pacing). Include at least one "kinetic" or "scramble" scene for energy.
+3. Anti-AI-slop headline rule: Keep EVERY "headline" crisp (3–7 words max, high visual contrast, zero filler clichés like "unlock the power", "game-changer", or "dive deep"). Put extra context into "subtext" or "narration".
+4. Pick 1 strong "highlightWord" that appears verbatim inside "headline" (never a stop word like "the", "and", "is").
+5. Vary "durationSeconds" intentionally for human rhythm (e.g., 2.8s fast hook/kinetic, 4.5s–6.5s explanatory body, 3.5s punchy CTA) — never make 3 scenes in a row identical length.
+6. Write a vivid photorealistic "visualPrompt" for EACH scene describing a dark, modern, cinematic photo/illustration matching that exact scene (no text inside the image).
+7. Assign fitting "sfx": "impact" (hook/cta/kinetic), "whoosh" (stat/flow/gauge/chart/scramble), or "pop" (bullets/code).
 
 JSON SCHEMA:
 {

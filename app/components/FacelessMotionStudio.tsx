@@ -9,6 +9,10 @@ import {
   getStyleSheetById,
 } from "../../src/data/styleSheetPresets";
 import { parseSafeJson } from "../../src/lib/browserUpload";
+import {
+  auditFacelessStoryboard,
+  autoPolishFacelessStoryboard,
+} from "../../src/lib/storyboardAudit";
 import type { AspectRatio } from "../../src/types/scene";
 import type {
   FacelessScene,
@@ -70,9 +74,13 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
   const [voiceName, setVoiceName] = useState<string>(initialPlan?.voiceName || "en-US-AndrewNeural");
   const [showAvatar, setShowAvatar] = useState<boolean>(initialPlan?.showAvatar ?? true);
   const [enableCaptions, setEnableCaptions] = useState<boolean>(initialPlan?.enableCaptions !== false);
+  const [captionMode, setCaptionMode] = useState<"sentence" | "punchy">(
+    initialPlan?.captionMode || "sentence"
+  );
   const [enableSentenceVisuals, setEnableSentenceVisuals] = useState<boolean>(
     initialPlan?.enableSentenceVisuals !== false
   );
+  const [polishNotice, setPolishNotice] = useState<string | null>(null);
   const [strictScript, setStrictScript] = useState<boolean>(true);
   const [approvedSceneIds, setApprovedSceneIds] = useState<string[]>([]);
 
@@ -176,6 +184,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
     if (initialPlan.voiceName) setVoiceName(initialPlan.voiceName);
     setShowAvatar(Boolean(initialPlan.showAvatar));
     setEnableCaptions(initialPlan.enableCaptions !== false);
+    setCaptionMode(initialPlan.captionMode || "sentence");
     setEnableSentenceVisuals(initialPlan.enableSentenceVisuals !== false);
     setModelUsed("Cloud Loaded");
     setExportState("idle");
@@ -272,6 +281,7 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
       setPlan({
         ...(data.plan as FacelessVideoPlan),
         enableCaptions,
+        captionMode,
         enableSentenceVisuals,
       });
       setHistoryPast([]);
@@ -737,6 +747,20 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
                 />
                 <span>💬 Engaging Captions (word-by-word)</span>
               </label>
+              {enableCaptions && (
+                <select
+                  value={captionMode}
+                  onChange={(e) => {
+                    const next = e.target.value as "sentence" | "punchy";
+                    setCaptionMode(next);
+                    if (plan) setPlan({ ...plan, captionMode: next });
+                  }}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] text-white outline-none"
+                >
+                  <option value="sentence">Sentence Mode (clean & readable)</option>
+                  <option value="punchy">Punchy 2-Word UPPERCASE (video-use)</option>
+                </select>
+              )}
               <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
@@ -806,18 +830,51 @@ export const FacelessMotionStudio: React.FC<FacelessMotionStudioProps> = ({
             </div>
 
             {/* Live Browser Voiceover Preview (instant, $0) */}
-            <button
-              type="button"
-              onClick={handleToggleVoicePreview}
-              className={`w-full rounded-lg border px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                isPreviewingVoice
-                  ? "border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
-                  : "border-white/10 bg-[#0b0b0d] text-zinc-200 hover:bg-white/10"
-              }`}
-              title="Hear your script spoken live alongside the preview (final MP4 uses higher-quality neural edge-tts)"
-            >
-              {isPreviewingVoice ? "Stop Voice Preview" : "Preview Voice (Live)"}
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleToggleVoicePreview}
+                className={`w-full rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                  isPreviewingVoice
+                    ? "border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+                    : "border-white/10 bg-[#0b0b0d] text-zinc-200 hover:bg-white/10"
+                }`}
+                title="Hear your script spoken live alongside the preview (final MP4 uses higher-quality neural edge-tts)"
+              >
+                {isPreviewingVoice ? "Stop Voice" : "Preview Voice"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!plan) return;
+                  const issuesBefore = auditFacelessStoryboard(plan);
+                  const { plan: polished, fixedCount } = autoPolishFacelessStoryboard(plan);
+                  if (fixedCount > 0) {
+                    commitPlan(polished);
+                    setPolishNotice(`Polished ${fixedCount} design issue${fixedCount === 1 ? "" : "s"} (undoable).`);
+                  } else if (issuesBefore.length === 0) {
+                    setPolishNotice("Storyboard already passes Impeccable QA ✓");
+                  }
+                }}
+                className="w-full rounded-lg border border-white/10 bg-[#0b0b0d] px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/10 transition-colors cursor-pointer"
+                title="Taste-Skill + Impeccable QA: fixes repeated scene types, tightens overlong headlines, adds highlight words, and balances pacing"
+              >
+                ✨ Polish QA
+              </button>
+            </div>
+            {polishNotice && (
+              <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] text-zinc-300 flex items-center justify-between">
+                <span>{polishNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setPolishNotice(null)}
+                  className="text-zinc-500 hover:text-zinc-200 ml-2 cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+            )}
 
             {/* Export Actions */}
             <div className="space-y-2.5">

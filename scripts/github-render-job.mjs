@@ -260,6 +260,28 @@ async function prepare() {
               ).trim();
               const totalAudioSec = parseFloat(durOut);
               if (Number.isFinite(totalAudioSec) && totalAudioSec > 1) {
+                // Apply crisp 30ms fade-in/fade-out (video-use audio boundary mastering)
+                const fadedVoPath = path.join(assetsDir, "full-voiceover-faded.mp3");
+                const fadeOutStart = Math.max(0.05, totalAudioSec - 0.04).toFixed(3);
+                try {
+                  execFileSync(
+                    "ffmpeg",
+                    [
+                      "-y", "-v", "error",
+                      "-i", fullVoPath,
+                      "-af", `afade=t=in:st=0:d=0.03,afade=t=out:st=${fadeOutStart}:d=0.03`,
+                      "-c:a", "libmp3lame", "-q:a", "2",
+                      fadedVoPath,
+                    ],
+                    { stdio: "pipe", timeout: 30000 }
+                  );
+                  if (fs.existsSync(fadedVoPath) && fs.statSync(fadedVoPath).size > 1000) {
+                    fs.renameSync(fadedVoPath, fullVoPath);
+                  }
+                } catch {
+                  // keep original mp3 if ffmpeg fade fails
+                }
+
                 const weights = narrationParts.map((txt, idx) =>
                   Math.max(8, txt.length || Math.round((Number(plan.scenes[idx]?.durationSeconds) || 3) * 14))
                 );
@@ -270,7 +292,7 @@ async function prepare() {
                   plan.scenes[i].durationSeconds = Number(Math.max(1.8, share).toFixed(2));
                 }
                 console.log(
-                  `Generated continuous voiceover (${voiceName}) -> ${totalAudioSec.toFixed(1)}s across ${plan.scenes.length} scenes`
+                  `Generated continuous voiceover (${voiceName}) -> ${totalAudioSec.toFixed(1)}s across ${plan.scenes.length} scenes (30ms afade)`
                 );
               }
             } catch {

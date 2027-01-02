@@ -222,3 +222,29 @@ export async function detectSpeechRangesFromMediaUrl(
     clearTimeout(timer);
   }
 }
+
+const FILLER_REGEX = /\b(?:um+|uh+|er+|ah+|hmm+|you know|i mean|sort of|kind of)\b[,\s]*/gi;
+
+/**
+ * Strips common spoken filler words ("um", "uh", "er", "you know", etc.)
+ * inspired by browser-use/video-use's transcript-first cleanup pass.
+ */
+export function stripFillerWords(subtitles: SubtitleSegment[]): {
+  subtitles: SubtitleSegment[];
+  removedCount: number;
+} {
+  let removedCount = 0;
+  const cleaned = subtitles
+    .map((seg) => {
+      const matches = seg.text.match(FILLER_REGEX);
+      if (matches) removedCount += matches.length;
+      const nextText = seg.text
+        .replace(FILLER_REGEX, " ")
+        .replace(/\s{2,}/g, " ")
+        .replace(/^\s*[,.;:-]+\s*/, "")
+        .trim();
+      return { ...seg, text: nextText };
+    })
+    .filter((seg) => seg.text.length > 0);
+  return { subtitles: cleaned, removedCount };
+}

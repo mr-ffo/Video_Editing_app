@@ -12,6 +12,7 @@ import {
 import { FacelessAvatarPresenter } from "../components/video/FacelessAvatarPresenter";
 import { AnimatedIconBadge, pickIconForSceneText } from "../components/video/AnimatedIconBadge";
 import { FacelessCaptionOverlay } from "../components/video/FacelessCaptionOverlay";
+import { GSAP_EASE } from "../lib/motionEasing";
 import { KineticWordStack, ScrambleText } from "../components/templates";
 import { DEFAULT_STYLE_SHEET } from "../data/styleSheetPresets";
 import type { FacelessScene, FacelessVideoPlan, VideoStyleSheet } from "../types/styleSheet";
@@ -569,6 +570,7 @@ const EditorialGridSceneCard: React.FC<{
   sceneIndex: number;
   totalScenes: number;
   showCaptions: boolean;
+  captionMode?: "sentence" | "punchy";
   showSentenceVisuals: boolean;
 }> = ({
   scene,
@@ -577,6 +579,7 @@ const EditorialGridSceneCard: React.FC<{
   sceneIndex,
   totalScenes,
   showCaptions,
+  captionMode = "sentence",
   showSentenceVisuals,
 }) => {
   const frame = useCurrentFrame();
@@ -592,7 +595,7 @@ const EditorialGridSceneCard: React.FC<{
     frame,
     [Math.max(0, durationInFrames - exitFrames), durationInFrames],
     [1, 0],
-    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+    { easing: GSAP_EASE.power2In, extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
   const opacity = Math.min(1, enter * 1.2) * exit;
   const liftY = interpolate(enter, [0, 1], [32, 0], {
@@ -1065,6 +1068,7 @@ const EditorialGridSceneCard: React.FC<{
         isLightBg={true}
         isEditorialGrid={true}
         showCaptions={showCaptions}
+        captionMode={captionMode}
         showSentenceVisuals={showSentenceVisuals}
         existingSceneImageSrc={scene.imageSrc}
       />
@@ -1089,6 +1093,7 @@ const MotionSceneCard: React.FC<{
   showAvatar: boolean;
   sceneIndex: number;
   showCaptions: boolean;
+  captionMode?: "sentence" | "punchy";
   showSentenceVisuals: boolean;
 }> = ({
   scene,
@@ -1098,6 +1103,7 @@ const MotionSceneCard: React.FC<{
   showAvatar,
   sceneIndex,
   showCaptions,
+  captionMode = "sentence",
   showSentenceVisuals,
 }) => {
   const frame = useCurrentFrame();
@@ -1114,7 +1120,7 @@ const MotionSceneCard: React.FC<{
     frame,
     [Math.max(0, durationInFrames - exitFrames), durationInFrames],
     [1, 0],
-    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+    { easing: GSAP_EASE.power2In, extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
 
   // Alternate 3 energetic entrance styles so cuts never feel repetitive
@@ -1205,6 +1211,7 @@ const MotionSceneCard: React.FC<{
           accentHex={accent}
           isLightBg={isLightBg}
           showCaptions={showCaptions}
+          captionMode={captionMode}
           showSentenceVisuals={showSentenceVisuals}
           existingSceneImageSrc={scene.imageSrc}
         />
@@ -1231,6 +1238,7 @@ const MotionSceneCard: React.FC<{
           accentHex={accent}
           isLightBg={isLightBg}
           showCaptions={showCaptions}
+          captionMode={captionMode}
           showSentenceVisuals={showSentenceVisuals}
           existingSceneImageSrc={scene.imageSrc}
         />
@@ -1648,6 +1656,7 @@ const MotionSceneCard: React.FC<{
         accentHex={accent}
         isLightBg={isLightBg}
         showCaptions={showCaptions}
+        captionMode={captionMode}
         showSentenceVisuals={showSentenceVisuals}
         existingSceneImageSrc={scene.imageSrc}
       />
@@ -1673,6 +1682,7 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
   const isLightBg = isLightColor(bg);
   const showAvatar = Boolean(resolvedPlan.showAvatar);
   const showCaptions = resolvedPlan.enableCaptions !== false;
+  const captionMode = resolvedPlan.captionMode || "sentence";
   const showSentenceVisuals = resolvedPlan.enableSentenceVisuals !== false;
 
   const sceneTimings: Array<{ scene: FacelessScene; from: number; dur: number }> = [];
@@ -1962,6 +1972,7 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
               sceneIndex={idx}
               totalScenes={sceneTimings.length}
               showCaptions={showCaptions}
+              captionMode={captionMode}
               showSentenceVisuals={showSentenceVisuals}
             />
           ) : (
@@ -1973,6 +1984,7 @@ export const FacelessMotionVideo: React.FC<FacelessMotionVideoProps> = ({
               showAvatar={showAvatar}
               sceneIndex={idx}
               showCaptions={showCaptions}
+              captionMode={captionMode}
               showSentenceVisuals={showSentenceVisuals}
             />
           )}

@@ -14,6 +14,7 @@ interface FacelessCaptionOverlayProps {
   isLightBg: boolean;
   isEditorialGrid?: boolean;
   showCaptions?: boolean;
+  captionMode?: "sentence" | "punchy";
   showSentenceVisuals?: boolean;
   /** Skip matching a bundled SVG that is already the hero card of this scene */
   existingSceneImageSrc?: string;
@@ -21,9 +22,9 @@ interface FacelessCaptionOverlayProps {
 
 /**
  * Engaging sentence-aware caption bar + synchronized floating animated SVG/icon pop-up.
- * Reads the scene caption, splits into punchy sentence chunks, highlights each spoken word
- * with spring physics, and pops up a matching animated icon / bundled SVG illustration
- * for every single sentence.
+ * Reads the scene caption, splits into punchy sentence chunks (or 2-word uppercase mode),
+ * highlights each spoken word with spring physics, and pops up a matching animated icon /
+ * bundled SVG illustration for every single sentence.
  */
 export const FacelessCaptionOverlay: React.FC<FacelessCaptionOverlayProps> = ({
   text,
@@ -33,21 +34,25 @@ export const FacelessCaptionOverlay: React.FC<FacelessCaptionOverlayProps> = ({
   isLightBg,
   isEditorialGrid = false,
   showCaptions = true,
+  captionMode = "sentence",
   showSentenceVisuals = true,
   existingSceneImageSrc,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
+  const isPunchy = captionMode === "punchy";
+  const maxWords = isPunchy ? 2 : isPortrait ? 7 : 9;
+
   const chunks = useMemo(
     () =>
       buildCaptionChunks(
         text,
         durationInFrames,
-        isPortrait ? 7 : 9,
+        maxWords,
         existingSceneImageSrc
       ),
-    [text, durationInFrames, isPortrait, existingSceneImageSrc]
+    [text, durationInFrames, maxWords, existingSceneImageSrc]
   );
 
   const activeChunk = getActiveCaptionChunk(chunks, frame);
@@ -301,8 +306,10 @@ export const FacelessCaptionOverlay: React.FC<FacelessCaptionOverlayProps> = ({
                 <span
                   key={`${activeChunk.index}-${wIdx}`}
                   style={{
-                    fontSize: isPortrait ? 36 : 29,
-                    fontWeight: isSpoken || isKey ? 900 : 700,
+                    fontSize: isPunchy ? (isPortrait ? 52 : 42) : isPortrait ? 36 : 29,
+                    fontWeight: isPunchy || isSpoken || isKey ? 900 : 700,
+                    textTransform: isPunchy ? "uppercase" : "none",
+                    letterSpacing: isPunchy ? "0.02em" : undefined,
                     color: isSpoken
                       ? accent
                       : isKey
@@ -312,7 +319,7 @@ export const FacelessCaptionOverlay: React.FC<FacelessCaptionOverlayProps> = ({
                           : "rgba(226,232,240,0.68)",
                     textShadow: isSpoken && !isEditorialGrid ? `0 0 18px ${accent}66` : undefined,
                     fontFamily: "Inter, system-ui, sans-serif",
-                    marginRight: wIdx === activeChunk.words.length - 1 ? 0 : 10,
+                    marginRight: wIdx === activeChunk.words.length - 1 ? 0 : isPunchy ? 14 : 10,
                     display: "inline-block",
                     transform: `scale(${wordScale})`,
                     textDecoration: isKey && !isSpoken && isEditorialGrid ? "underline" : "none",
