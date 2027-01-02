@@ -18,6 +18,7 @@ import { buildAttentionWordsFromSubtitles } from "../../src/lib/geminiEditor";
 import {
   detectSpeechRangesFromMediaUrl,
   smartSyncSubtitles,
+  stripFillerWords,
 } from "../../src/lib/subtitleSync";
 import { analyzeVideoColorGrade } from "../../src/lib/autoColorGrade";
 import type { CutRegion } from "../../src/types/video";
@@ -3160,6 +3161,24 @@ export const SimpleStudioFlow: React.FC<SimpleStudioFlowProps> = ({
                       className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50 cursor-pointer"
                     >
                       {isSmartSyncing ? "Syncing..." : "Smart Sync"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const subs = aiPlan.subtitles || [];
+                        if (subs.length === 0) return;
+                        const { subtitles: cleaned, removedCount } = stripFillerWords(subs);
+                        if (removedCount > 0) {
+                          commitAiPlan({ ...aiPlan, subtitles: cleaned });
+                          setSmartSyncStatus(`✓ Removed ${removedCount} filler word${removedCount === 1 ? "" : "s"} (Undo to revert).`);
+                        } else {
+                          setSmartSyncStatus("No filler words (um, uh, er, you know) found.");
+                        }
+                      }}
+                      title="Remove spoken filler words like um, uh, er, you know from captions (video-use cleanup, Undo-safe)"
+                      className="rounded-md border border-white/10 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white hover:bg-white/20 cursor-pointer"
+                    >
+                      Clean Fillers
                     </button>
                     <button
                       type="button"

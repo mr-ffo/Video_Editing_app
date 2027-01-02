@@ -12,6 +12,7 @@ import {
 import { FacelessAvatarPresenter } from "../components/video/FacelessAvatarPresenter";
 import { AnimatedIconBadge, pickIconForSceneText } from "../components/video/AnimatedIconBadge";
 import { FacelessCaptionOverlay } from "../components/video/FacelessCaptionOverlay";
+import { Hero3DStage } from "../components/video/Hero3DStage";
 import { GSAP_EASE } from "../lib/motionEasing";
 import { KineticWordStack, ScrambleText } from "../components/templates";
 import { DEFAULT_STYLE_SHEET } from "../data/styleSheetPresets";
@@ -1408,42 +1409,48 @@ const MotionSceneCard: React.FC<{
             )}
       </h1>
 
-      {/* Split Flip-Counter Stat Card */}
+      {/* Split Flip-Counter Stat Card (3D Perspective Stage) */}
       {scene.sceneType === "stat" && scene.metricValue && (
-        <SplitFlipCounter
-          value={scene.metricValue}
-          label={scene.metricLabel}
-          accentHex={accent}
-          frame={frame}
-          fps={fps}
-          isPortrait={isPortrait}
-        />
+        <Hero3DStage accentHex={accent} secondaryHex={secondaryAccent} isLightBg={isLightBg} isPortrait={isPortrait}>
+          <SplitFlipCounter
+            value={scene.metricValue}
+            label={scene.metricLabel}
+            accentHex={accent}
+            frame={frame}
+            fps={fps}
+            isPortrait={isPortrait}
+          />
+        </Hero3DStage>
       )}
 
-      {/* Radial Score Gauge */}
+      {/* Radial Score Gauge (3D Perspective Stage) */}
       {scene.sceneType === "gauge" && scene.metricValue && (
-        <RadialScoreGauge
-          scoreStr={scene.metricValue}
-          maxScore={scene.scoreMax || 100}
-          label={scene.metricLabel}
-          accentHex={accent}
-          frame={frame}
-          fps={fps}
-          isPortrait={isPortrait}
-        />
+        <Hero3DStage accentHex={accent} secondaryHex={secondaryAccent} isLightBg={isLightBg} isPortrait={isPortrait}>
+          <RadialScoreGauge
+            scoreStr={scene.metricValue}
+            maxScore={scene.scoreMax || 100}
+            label={scene.metricLabel}
+            accentHex={accent}
+            frame={frame}
+            fps={fps}
+            isPortrait={isPortrait}
+          />
+        </Hero3DStage>
       )}
 
-      {/* Animated Glowing Growth Chart */}
+      {/* Animated Glowing Growth Chart (3D Perspective Stage) */}
       {scene.sceneType === "chart" && (
-        <AnimatedGrowthChart
-          label={scene.metricLabel || scene.subtext}
-          metricValue={scene.metricValue}
-          accentHex={accent}
-          frame={frame}
-          fps={fps}
-          isPortrait={isPortrait}
-          isLightBg={isLightBg}
-        />
+        <Hero3DStage accentHex={accent} secondaryHex={secondaryAccent} isLightBg={isLightBg} isPortrait={isPortrait}>
+          <AnimatedGrowthChart
+            label={scene.metricLabel || scene.subtext}
+            metricValue={scene.metricValue}
+            accentHex={accent}
+            frame={frame}
+            fps={fps}
+            isPortrait={isPortrait}
+            isLightBg={isLightBg}
+          />
+        </Hero3DStage>
       )}
 
       {/* Accent Bar (for non-stat / non-gauge / non-chart scenes) */}

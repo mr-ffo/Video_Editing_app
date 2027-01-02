@@ -128,6 +128,7 @@ export const SmartVideo: React.FC<SmartVideoProps> = ({
           volume={volume}
           muted={muted}
           playsInline={isPlayer ? true : undefined}
+          {...(isPlayer ? { acceptableTimeShiftInSeconds: 0.25 } : {})}
           style={{
             width: "100%",
             height: "100%",
@@ -161,6 +162,7 @@ export const SmartVideo: React.FC<SmartVideoProps> = ({
                   volume={volume}
                   muted={muted}
                   playsInline={isPlayer ? true : undefined}
+                  {...(isPlayer ? { acceptableTimeShiftInSeconds: 0.25 } : {})}
                   style={{
                     width: "100%",
                     height: "100%",
